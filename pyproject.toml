@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
     "bigquery-magics>=0.12.1",
+    "dune-client>=1.10.0",
     "google-cloud-bigquery>=3.40.1",
     "iprogress>=0.4",
     "ipykernel>=7.2.0",
@@ -13,6 +14,7 @@ dependencies = [
     "matplotlib>=3.10.8",
     "pandas>=3.0.1",
     "plotly>=6.6.0",
+    "plotnine>=0.15.3",
     "polars>=1.39.2",
     "pyarrow>=23.0.1",
     "seaborn>=0.13.2",
