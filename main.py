@@ -71,161 +71,6 @@ for field in completed_schema:
 #
 # ---
 
-# %% [markdown]
-# ## 1. Load Whitelist: Base/Counters, Address Normalization, Priority Tiers
-#
-# *The whitelist (top 50 asset list, pair matrix with tiers, summary) must be parsed and loaded into Python. If running this in production, reading from the source spreadsheet or a normalized asset mapping table is required. For demonstration, let's assume a Python list is prepared for the prioritized pairs and their asset addresses.*
-#
-# Replace with actual XLSX read/transform in practice
-# W_BASE_ASSETS = [
-#     "ETH", "USDT", "USDC", "SOL", "BTC", "TRON", "DAI"
-# ]
-# TOP_50_COINGECKO = [
-#     # ... symbols, or addresses, from Swap_Whitelist_Top50.xlsx ...
-# ]
-# WHITELIST_PAIRS = [
-#     # (base_symbol, counter_symbol, priority_tier)
-#     # Example: ("ETH", "ARB", "High"), ...
-# ]
-#
-# Asset symbol <-> address mapping would need to be loaded for both tables
-
-# %%
-DUNE_KEY = "dabWY494mZFgtXfl3G6htWPFMInEo8Ir"
-
-# %%
-import os
-import datetime
-from dune_client.client import DuneClient
-from dune_client.query import QueryBase
-from dune_client.types import QueryParameter
-
-def get_top_50_tokens_by_market_cap_at_date(date_str, max_backward_days=7):
-    """
-    Fetches the top 50 tokens by global market cap for a given date using Dune Analytics.
-
-    Uses the `prices.usd_latest` / `coinpaprika` data available in Dune's
-    data catalog, which includes BTC, SOL, XRP and all major non-EVM tokens
-    that were missing from the BigQuery ecosystem-partitioned table.
-
-    The Dune query is created dynamically via the API (no pre-saved query ID needed),
-    using a date parameter with fuzzy fallback across max_backward_days.
-
-    Args:
-        date_str: Target date in 'YYYY-MM-DD' format.
-        max_backward_days: Days to walk back if target date has no data.
-
-    Returns:
-        pd.DataFrame with columns: symbol, name, price, market_cap, market_cap_rank, date
-    """
-    dune = DuneClient(api_key=DUNE_KEY)
-
-    base_date = datetime.datetime.strptime(date_str, "%Y-%m-%d").date()
-
-    # Build a list of candidate dates as SQL date literals for the IN clause
-    candidate_dates_sql = ", ".join(
-        f"DATE '{base_date - datetime.timedelta(days=d)}'"
-        for d in range(max_backward_days + 1)
-    )
-
-    # Dune's `prices.usd` table has global coverage including BTC, SOL, XRP.
-    # We pick the most recent available date <= date_str with enough tokens,
-    # rank by market cap (approximated as price * supply where available,
-    # or use the built-in `market_cap_usd` column in coinpaprika tables).
-    sql = f"""
-        WITH candidates AS (
-            SELECT
-                symbol,
-                name,
-                contract_address,
-                price,
-                market_cap_usd          AS market_cap,
-                DATE(timestamp)         AS date,
-                ROW_NUMBER() OVER (
-                    PARTITION BY DATE(timestamp), symbol
-                    ORDER BY timestamp DESC
-                ) AS rn_dedup
-            FROM prices.usd
-            WHERE DATE(timestamp) IN ({candidate_dates_sql})
-              AND market_cap_usd IS NOT NULL
-              AND market_cap_usd > 0
-        ),
-        deduped AS (
-            SELECT *
-            FROM candidates
-            WHERE rn_dedup = 1
-        ),
-        dated_counts AS (
-            SELECT
-                date,
-                COUNT(*) AS token_count
-            FROM deduped
-            GROUP BY date
-        ),
-        -- Pick the most recent date that has at least 40 tokens
-        best_date AS (
-            SELECT date
-            FROM dated_counts
-            WHERE token_count >= 40
-            ORDER BY date DESC
-            LIMIT 1
-        ),
-        ranked AS (
-            SELECT
-                d.symbol,
-                d.name,
-                d.price,
-                d.market_cap,
-                d.date,
-                ROW_NUMBER() OVER (ORDER BY d.market_cap DESC) AS market_cap_rank
-            FROM deduped d
-            INNER JOIN best_date b ON d.date = b.date
-        )
-        SELECT
-            symbol,
-            name,
-            price,
-            market_cap,
-            market_cap_rank,
-            date
-        FROM ranked
-        WHERE market_cap_rank <= 50
-        ORDER BY market_cap_rank ASC
-    """
-
-    query = dune.create_query(
-        name=f"Top 50 tokens by market cap — {date_str}",
-        query_sql=sql,
-        is_private=True,
-    )
-    query_id = query.base.query_id
-    print(f"Created Dune query ID: {query_id}")
-
-    try:
-        df = dune.run_query_dataframe(
-            query=QueryBase(query_id=query_id),
-            performance="medium",
-        )
-    finally:
-        # Clean up the ephemeral query so it doesn't clutter your Dune account
-        dune.archive_query(query_id)
-
-    if df.empty:
-        print(f"Warning: No results returned for {date_str} (or {max_backward_days} days prior).")
-        return df
-
-    used_date = df["date"].iloc[0]
-    if str(used_date) != date_str:
-        print(f"Note: Used fallback date {used_date} (requested {date_str}).")
-
-    print(f"Returned {len(df)} tokens for date {used_date}.")
-    return df
-
-
-# Usage
-df = get_top_50_tokens_by_market_cap_at_date("2025-10-12")
-df
-
 # %%
 # Parameters
 # Add negative price impact bins as well as the positive ones.
@@ -368,28 +213,234 @@ def human_format(nums):
 # This lets us see which pairs land in each bin (e.g. "1-5%") and how many quotes each pair generated.
 
 # %%
-# %%bigquery pair_bin_df --params {"start_date": "2025-09-01"}
+# %%bigquery
 SELECT
-  -- Split token_address_source and token_address_destination into chain and ID components
-  SPLIT(token_address_source, '/')[OFFSET(0)] AS address_token_chain_source,
-  SPLIT(token_address_source, '/')[OFFSET(1)] AS address_token_id_source,
-  SPLIT(token_address_destination, '/')[OFFSET(0)] AS address_token_chain_destination,
-  SPLIT(token_address_destination, '/')[OFFSET(1)] AS address_token_id_destination,
-  CASE
-    WHEN abs(price_impact) <= 0.01                              THEN '1_le_1pct'
-    WHEN abs(price_impact) > 0.01 AND abs(price_impact) <= 0.05     THEN '2_1_5pct'
-    WHEN abs(price_impact) > 0.05 AND abs(price_impact) <= 0.10     THEN '3_5_10pct'
-    WHEN abs(price_impact) > 0.10 AND abs(price_impact) <= 0.20     THEN '4_10_20pct'
-    WHEN abs(price_impact) > 0.20 AND abs(price_impact) <= 0.30     THEN '5_20_30pct'
-    WHEN abs(price_impact) > 0.30 AND abs(price_impact) <= 0.40     THEN '6_30_40pct'
-    ELSE                                                       '7_gt_40pct'
-  END AS price_bin_key,
-  COUNT(*) AS quote_count
-FROM dataorg-prod.raw_segment_metamask_mobile.unified_swap_bridge_quotes_received
-WHERE DATE(timestamp) >= @start_date
-  AND price_impact IS NOT NULL
-GROUP BY token_address_source, token_address_destination, price_bin_key
-ORDER BY price_bin_key ASC, quote_count DESC
+    address
+    , symbol
+    , name
+    # , 'Ethereum' AS local_network_name
+FROM dataorg-prod.core_data.core__blockchain__polygon__fct_tokens
+where address = "0x0000000000000000000000000000000000001010"
+
+
+# %%
+# %%bigquery pair_bin_df --params {"start_date": "2025-09-01"}
+CREATE TEMP FUNCTION hexToTron(address STRING)
+RETURNS STRING
+LANGUAGE js
+OPTIONS (library=["gs://blockchain-etl-bigquery/ethers.js"])
+AS r"""
+  function encode58(buffer) {
+    const ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+    const digits = [0];
+    for (let i = 0; i < buffer.length; i++) {
+      for (let j = 0; j < digits.length; j++) digits[j] <<= 8;
+      digits[0] += buffer[i];
+      let carry = 0;
+      for (let j = 0; j < digits.length; ++j) {
+        digits[j] += carry;
+        carry = (digits[j] / 58) | 0;
+        digits[j] %= 58;
+      }
+      while (carry) {
+        digits.push(carry % 58);
+        carry = (carry / 58) | 0;
+      }
+    }
+    for (let i = 0; buffer[i] === 0 && i < buffer.length - 1; i++) digits.push(0);
+    return digits.reverse().map((digit) => ALPHABET[digit]).join("");
+  }
+
+  function sha256(msgBytes) {
+    const msgHex = ethers.utils.hexlify(msgBytes);
+    const hashHex = ethers.utils.sha256(msgHex);
+    return ethers.utils.arrayify(hashHex);
+  }
+
+  addressBytes = ethers.utils.arrayify('0x' + address.replace(/^0x/, '41'))
+  checkSum = sha256(sha256(addressBytes)).slice(0, 4);
+  return encode58(new Uint8Array([...addressBytes, ...checkSum]));
+""";
+WITH quote_selection AS (
+    SELECT
+      SPLIT(token_address_source, '/')[OFFSET(0)]      AS address_token_chain_source,
+      SPLIT(token_address_source, '/')[OFFSET(1)]      AS address_token_id_source,
+      SPLIT(token_address_destination, '/')[OFFSET(0)] AS address_token_chain_destination,
+      SPLIT(token_address_destination, '/')[OFFSET(1)] AS address_token_id_destination,
+      CASE
+        WHEN ABS(price_impact) <= 0.01                              THEN '1_le_1pct'
+        WHEN ABS(price_impact) > 0.01 AND ABS(price_impact) <= 0.05 THEN '2_1_5pct'
+        WHEN ABS(price_impact) > 0.05 AND ABS(price_impact) <= 0.10 THEN '3_5_10pct'
+        WHEN ABS(price_impact) > 0.10 AND ABS(price_impact) <= 0.20 THEN '4_10_20pct'
+        WHEN ABS(price_impact) > 0.20 AND ABS(price_impact) <= 0.30 THEN '5_20_30pct'
+        WHEN ABS(price_impact) > 0.30 AND ABS(price_impact) <= 0.40 THEN '6_30_40pct'
+        ELSE                                                             '7_gt_40pct'
+      END AS price_bin_key,
+      COUNT(*) AS quote_count
+    FROM dataorg-prod.raw_segment_metamask_mobile.unified_swap_bridge_quotes_received
+    WHERE DATE(timestamp) >= @start_date
+      AND price_impact IS NOT NULL
+    GROUP BY token_address_source, token_address_destination, price_bin_key
+    ORDER BY price_bin_key ASC, quote_count DESC
+),
+
+all_token_metadata AS (
+    SELECT
+      address
+      , symbol
+      , name
+      , 'Linea' AS local_network_name
+    FROM dataorg-prod.core_data.core__blockchain__linea__fct_tokens
+    UNION ALL
+    SELECT
+      address
+      , symbol
+      , name
+      , 'Ethereum' AS local_network_name
+    FROM dataorg-prod.core_data.core__blockchain__ethereum__fct_tokens
+    UNION ALL
+    SELECT
+      address
+      , symbol
+      , name
+      , 'BNB Chain' AS local_network_name
+    FROM dataorg-prod.core_data.core__blockchain__bsc__fct_tokens
+    UNION ALL
+    SELECT
+      address
+      , symbol
+      , name
+      , 'Polygon' AS local_network_name
+    FROM dataorg-prod.core_data.core__blockchain__polygon__fct_tokens
+    UNION ALL
+    SELECT
+      address
+      , symbol
+      , name
+      , 'Base' AS local_network_name
+    FROM dataorg-prod.core_data.core__blockchain__base__fct_tokens
+    UNION ALL
+    SELECT
+      address
+      , symbol
+      , name
+      , 'Arbitrum' AS local_network_name
+    FROM dataorg-prod.core_data.core__blockchain__arbitrum__fct_tokens
+    UNION ALL
+    SELECT
+      address
+      , symbol
+      , name
+      , 'Avalanche' AS local_network_name 
+    FROM dataorg-prod.core_data.core__blockchain__avalanche__fct_tokens
+    UNION ALL
+    SELECT
+      address
+      , symbol
+      , name
+      , 'Optimism' AS local_network_name
+    FROM dataorg-prod.core_data.core__blockchain__optimism__fct_tokens
+    UNION ALL
+    SELECT
+      address
+      , symbol
+      , name
+      , 'zkSync' AS local_network_name
+    FROM dataorg-prod.core_data.core__blockchain__zksync__fct_tokens
+    UNION ALL
+    SELECT
+      token_address AS address
+      , symbol
+      , name
+      , 'Solana' AS local_network_name
+    FROM dataorg-prod.core_data.core__blockchain__solana__fct_tokens
+    UNION ALL
+    SELECT
+      address
+      , symbol
+      , name
+      , 'SEI' AS local_network_name
+    FROM dataorg-prod.core_data.core__blockchain__sei__fct_tokens
+),
+
+token_address_parsed AS (
+    SELECT
+      *,
+      -- Map chain namespace+id to human-readable name (mirrors CHAIN_ID_TO_NAME)
+      CASE address_token_chain_source
+        WHEN 'eip155:1'     THEN 'Ethereum'
+        WHEN 'eip155:56'    THEN 'BNB Chain'
+        WHEN 'eip155:137'   THEN 'Polygon'
+        WHEN 'eip155:8453'  THEN 'Base'
+        WHEN 'eip155:42161' THEN 'Arbitrum'
+        WHEN 'eip155:59144' THEN 'Linea'
+        WHEN 'eip155:43114' THEN 'Avalanche'
+        WHEN 'eip155:10'    THEN 'Optimism'
+        WHEN 'eip155:324'   THEN 'zkSync'
+        WHEN 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp' THEN 'Solana'
+        WHEN 'eip155:1329'  THEN 'SEI'
+        ELSE NULL
+      END AS network_source,
+      CASE address_token_chain_destination
+        WHEN 'eip155:1'     THEN 'Ethereum'
+        WHEN 'eip155:56'    THEN 'BNB Chain'
+        WHEN 'eip155:137'   THEN 'Polygon'
+        WHEN 'eip155:8453'  THEN 'Base'
+        WHEN 'eip155:42161' THEN 'Arbitrum'
+        WHEN 'eip155:59144' THEN 'Linea'
+        WHEN 'eip155:43114' THEN 'Avalanche'
+        WHEN 'eip155:10'    THEN 'Optimism'
+        WHEN 'eip155:324'   THEN 'zkSync'
+        WHEN 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp' THEN 'Solana'
+        WHEN 'eip155:1329'  THEN 'SEI'
+        ELSE NULL
+      END AS network_destination,
+      -- Extract the ERC20 contract address from "erc20:0xabc..." tokens
+      CASE
+        WHEN STARTS_WITH(address_token_id_source, 'erc20:')
+        THEN SPLIT(address_token_id_source, ':')[OFFSET(1)]
+      END AS source_erc20_address,
+      CASE
+        WHEN STARTS_WITH(address_token_id_destination, 'erc20:')
+        THEN SPLIT(address_token_id_destination, ':')[OFFSET(1)]
+      END AS destination_erc20_address
+    FROM quote_selection
+)
+
+SELECT
+  t.*,
+  COALESCE(src_meta.symbol, src_slip44.symbol)  AS source_symbol,
+  COALESCE(src_meta.name, src_slip44.name)      AS source_name,
+  COALESCE(dst_meta.symbol, dst_slip44.symbol)  AS destination_symbol,
+  COALESCE(dst_meta.name, dst_slip44.name)      AS destination_name
+FROM token_address_parsed t
+LEFT JOIN `dataorg-prod.dbt_mandrade.slip-44` as src_slip44
+  ON CAST(src_slip44.slip44 AS STRING) = SPLIT(t.address_token_id_source, ':')[OFFSET(1)]
+  AND STARTS_WITH(t.address_token_id_source, 'slip44:')
+LEFT JOIN `dataorg-prod.dbt_mandrade.slip-44` as dst_slip44
+  ON CAST(dst_slip44.slip44 AS STRING) = SPLIT(t.address_token_id_destination, ':')[OFFSET(1)]
+  AND STARTS_WITH(t.address_token_id_destination, 'slip44:')
+LEFT JOIN all_token_metadata AS src_meta
+  ON  src_meta.local_network_name = t.network_source
+  AND src_meta.address            = t.source_erc20_address
+LEFT JOIN all_token_metadata AS dst_meta
+  ON  dst_meta.local_network_name = t.network_destination
+  AND dst_meta.address            = t.destination_erc20_address
+
+# %%
+# %%bigquery
+SELECT
+    *
+FROM `dataorg-prod.dune_datashare.tokens_tron_erc20`
+WHERE LOWER(contract_address) = CONCAT('0x', LOWER('XDk8mbtRbXeYuMNS83CfKPaYYT8XWv9Hz'))
+LIMIT 5
+
+
+# %%
+(pair_bin_df
+    .query('source_symbol == source_symbol or destination_symbol == destination_symbol')
+    # .iloc[0]
+)
 
 # %%
 # Map canonical chain IDs to human-readable chain names
@@ -413,34 +464,50 @@ CHAIN_ID_TO_NAME = {
     # Add more as needed
 }
 
-NATIVE_ASSET_TO_SYMBOL = {
-    "slip44": "ETH",
-    "solana": "SOL",
-    "tron": "TRX",
-    "eip155:1": "ETH",
-    "eip155:56": "BNB",
-    "eip155:137": "MATIC",
-    "slip44:60": "DOGE",
-    "slip44:8217": "AVAX",
-    "slip44:100": "XRP",
-    "slip44:1966": "BSC",
-    "slip44:1329": "LOOP",
-    "slip44:42161": "ARB",
-    
-    
+# Build slip44:N -> symbol from CSV
+slip44_df = pd.read_csv('slip44.csv')
+slip44_symbol_map = {
+    f"slip44:{row.slip44}": row.symbol
+    for row in slip44_df.itertuples()
+    if row.symbol  # skip empty symbols
 }
+
+slip44_name_map = {
+    f"slip44:{row.slip44}": row.name
+    for row in slip44_df.itertuples()
+    if row.name  # skip empty names
+}
+
+# Manual entries for non-slip44 keys + any overrides
+# MANUAL_OVERRIDES = {
+#     "solana": "SOL",
+#     "tron":   "TRX",
+#     "eip155:1":     "ETH",
+#     "eip155:56":    "BNB",
+#     "eip155:137":   "MATIC",
+#     "eip155:42161": "ARB",
+#     "eip155:43114": "AVAX",
+# }
+
+# NATIVE_ASSET_TO_SYMBOL = {**slip44_symbol_map, **MANUAL_OVERRIDES}
+
 
 (pair_bin_df
     .dropna(subset=["address_token_chain_destination", "address_token_id_destination"])
     .assign(
-        network_source = lambda df: df['address_token_chain_source'].map(CHAIN_ID_TO_NAME).fillna('Unknown'),
-        network_destination = lambda df: df['address_token_chain_destination'].map(CHAIN_ID_TO_NAME).fillna('Unknown'),
+        network_source = lambda df: 
+            df['address_token_chain_source'].map(CHAIN_ID_TO_NAME).fillna('Unknown'),
+        network_destination = lambda df: 
+            df['address_token_chain_destination'].map(CHAIN_ID_TO_NAME).fillna('Unknown'),
     )
     # .query('network_destination == "Unknown"') # to find any unknown networks, solution was to drop NaNs
     .assign(
-        source_symbol = lambda df: df['address_token_id_source'].map(NATIVE_ASSET_TO_SYMBOL).fillna('Unknown'),
-        destination_symbol = lambda df: df['address_token_id_destination'].map(NATIVE_ASSET_TO_SYMBOL).fillna('Unknown'),
+        source_symbol = lambda df: df['address_token_id_source'].map(slip44_symbol_map).fillna('Unknown'),
+        destination_symbol = lambda df: df['address_token_id_destination'].map(slip44_symbol_map).fillna('Unknown'),
+        source_name = lambda df: df['address_token_id_source'].map(slip44_name_map).fillna('Unknown'),
+        destination_name = lambda df: df['address_token_id_destination'].map(slip44_name_map).fillna('Unknown'),
     )
+    .query('source_symbol == "Unknown" or destination_symbol == "Unknown"')
 )
 
 # %%
@@ -448,6 +515,9 @@ import pandas as pd
 pd.set_option('display.max_colwidth', None)
 print(f"Rows returned: {len(pair_bin_df)}")
 pair_bin_df.head()
+
+# %% [markdown]
+#
 
 # %%
 # Map canonical chain IDs to human-readable chain names
