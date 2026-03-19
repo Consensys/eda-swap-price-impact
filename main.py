@@ -262,6 +262,48 @@ AS r"""
   return encode58(new Uint8Array([...addressBytes, ...checkSum]));
 """;
 
+CREATE TEMP FUNCTION hexToSolanaBase58(hexAddr STRING)
+RETURNS STRING
+LANGUAGE js
+AS r"""
+  function encodeBase58(buffer) {
+    const ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+    const digits = [0];
+    
+    for (let i = 0; i < buffer.length; i++) {
+      for (let j = 0; j < digits.length; j++) digits[j] <<= 8;
+      digits[0] += buffer[i];
+      let carry = 0;
+      for (let j = 0; j < digits.length; ++j) {
+        digits[j] += carry;
+        carry = (digits[j] / 58) | 0;
+        digits[j] %= 58;
+      }
+      while (carry) {
+        digits.push(carry % 58);
+        carry = (carry / 58) | 0;
+      }
+    }
+    
+    // Add leading zeros
+    for (let i = 0; buffer[i] === 0 && i < buffer.length - 1; i++) {
+      digits.push(0);
+    }
+    
+    return digits.reverse().map((digit) => ALPHABET[digit]).join("");
+  }
+
+  // Convert hex string to bytes
+  const cleanHex = hexAddr.replace(/^0x/, '');
+  const bytes = [];
+  for (let i = 0; i < cleanHex.length; i += 2) {
+    bytes.push(parseInt(cleanHex.substr(i, 2), 16));
+  }
+  
+  // Encode to base58
+  return encodeBase58(bytes);
+""";
+
 WITH quote_selection AS (
     SELECT
       SPLIT(token_address_source, '/')[OFFSET(0)]      AS address_token_chain_source,
@@ -350,7 +392,7 @@ all_token_metadata AS (
     FROM dataorg-prod.core_data.core__blockchain__zksync__fct_tokens
     UNION ALL
     SELECT
-      token_address AS address
+      hexToSolanaBase58(token_address) AS address
       , symbol
       , name
       , 'Solana' AS local_network_name
@@ -423,16 +465,26 @@ token_address_parsed AS (
       CASE
         WHEN STARTS_WITH(address_token_id_destination, 'trc20:')
         THEN SPLIT(address_token_id_destination, ':')[OFFSET(1)]
-      END AS destination_trc20_address
+      END AS destination_trc20_address,
+      -- Extract Solana token address from "token:FU1q8vJpZNUrmqsciSjp8bAKKidGsLmouB8CBdf8..." tokens
+      -- Already in native Solana base58 format (metadata converted to base58 in CTE)
+      CASE
+        WHEN STARTS_WITH(address_token_id_source, 'token:')
+        THEN SPLIT(address_token_id_source, ':')[OFFSET(1)]
+      END AS source_solana_address,
+      CASE
+        WHEN STARTS_WITH(address_token_id_destination, 'token:')
+        THEN SPLIT(address_token_id_destination, ':')[OFFSET(1)]
+      END AS destination_solana_address
     FROM quote_selection
 )
 
 SELECT
   t.*,
-  COALESCE(src_meta.symbol, src_slip44.symbol, src_trc20_meta.symbol)  AS source_symbol,
-  COALESCE(src_meta.name, src_slip44.name, src_trc20_meta.name)        AS source_name,
-  COALESCE(dst_meta.symbol, dst_slip44.symbol, dst_trc20_meta.symbol)  AS destination_symbol,
-  COALESCE(dst_meta.name, dst_slip44.name, dst_trc20_meta.name)        AS destination_name
+  COALESCE(src_meta.symbol, src_slip44.symbol, src_trc20_meta.symbol, src_solana_meta.symbol)  AS source_symbol,
+  COALESCE(src_meta.name, src_slip44.name, src_trc20_meta.name, src_solana_meta.name)        AS source_name,
+  COALESCE(dst_meta.symbol, dst_slip44.symbol, dst_trc20_meta.symbol, dst_solana_meta.symbol)  AS destination_symbol,
+  COALESCE(dst_meta.name, dst_slip44.name, dst_trc20_meta.name, dst_solana_meta.name)        AS destination_name
 FROM token_address_parsed t
 LEFT JOIN `dataorg-prod.dbt_mandrade.slip-44` as src_slip44
   ON CAST(src_slip44.slip44 AS STRING) = SPLIT(t.address_token_id_source, ':')[OFFSET(1)]
@@ -452,23 +504,45 @@ LEFT JOIN all_token_metadata AS src_trc20_meta
 LEFT JOIN all_token_metadata AS dst_trc20_meta
   ON  dst_trc20_meta.local_network_name = 'TRON'
   AND dst_trc20_meta.address            = t.destination_trc20_address
+LEFT JOIN all_token_metadata AS src_solana_meta
+  ON  src_solana_meta.local_network_name = 'Solana'
+  AND src_solana_meta.address            = t.source_solana_address
+LEFT JOIN all_token_metadata AS dst_solana_meta
+  ON  dst_solana_meta.local_network_name = 'Solana'
+  AND dst_solana_meta.address            = t.destination_solana_address
+
+# %%
+pd.set_option('display.max_colwidth', None)
 
 # %%
 # %%bigquery
 SELECT
     *
-FROM `dataorg-prod.core_data.core__blockchain__zksync__fct_tokens`
+FROM `dataorg-prod.core_data.core__blockchain__solana__fct_tokens`
 LIMIT 5
 
 
+# %% [markdown]
+# ### ⚠️ Test what networks are causing issues when doing token symbol lookups
+
 # %%
 (pair_bin_df
-    .query("source_symbol != source_symbol and destination_symbol != destination_symbol")
+    .query("source_symbol != source_symbol")
+    ['network_source']
+    .value_counts()
+)
+
+# %%
+(pair_bin_df
+    .query("destination_symbol != destination_symbol")
+    ['network_destination']
+    .value_counts()
 )
 
 # %%
 (pair_bin_df
     .query("address_token_chain_source.str.startswith('tron:')", engine='python')
+    .iloc[-1]
 )
 
 # %%
@@ -538,47 +612,6 @@ slip44_name_map = {
     )
     .query('source_symbol == "Unknown" or destination_symbol == "Unknown"')
 )
-
-# %%
-import pandas as pd
-pd.set_option('display.max_colwidth', None)
-print(f"Rows returned: {len(pair_bin_df)}")
-pair_bin_df.head()
-
-# %% [markdown]
-#
-
-# %%
-# Map canonical chain IDs to human-readable chain names
-CHAIN_ID_TO_NAME = {
-    "eip155:1": "Ethereum",
-    "eip155:56": "BNB Chain",
-    "eip155:137": "Polygon",
-    "eip155:8453": "Base",
-    "eip155:42161": "Arbitrum",
-    "eip155:59144": "Linea",
-    "eip155:43114": "Avalanche",
-    "eip155:143": "Kava",
-    "eip155:10": "Optimism",
-    "bip122:000000000019d6689c085ae165831e93": "Bitcoin",
-    "eip155:324": "zkSync",
-    "tron:728126428": "TRON",
-    "eip155:1329": "Loopring",
-    "eip155:4326": "Celo",
-    "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp": "Solana",
-    "eip155:999": "HyperEVM"
-    # Add more as needed
-}
-
-address_chain_counts = (
-    pair_bin_df["address_token_chain_source"]
-    .map(CHAIN_ID_TO_NAME)
-    .fillna(pair_bin_df["address_token_chain_source"])  # fallback to raw value if unknown
-    .value_counts()
-)
-
-address_chain_counts
-
 
 # %%
 # Readable bin label mapping (sort key prefix → display label)
