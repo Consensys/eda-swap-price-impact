@@ -457,10 +457,14 @@ LEFT JOIN all_token_metadata AS dst_trc20_meta
 # %%bigquery
 SELECT
     *
-FROM `dataorg-prod.dune_datashare.tokens_tron_erc20`
-WHERE LOWER(contract_address) = CONCAT('0x', LOWER('XDk8mbtRbXeYuMNS83CfKPaYYT8XWv9Hz'))
+FROM `dataorg-prod.core_data.core__blockchain__zksync__fct_tokens`
 LIMIT 5
 
+
+# %%
+(pair_bin_df
+    .query("source_symbol != source_symbol and destination_symbol != destination_symbol")
+)
 
 # %%
 (pair_bin_df
@@ -724,31 +728,6 @@ ORDER BY no_quote_rate DESC
 #
 # For each pair and for each priority tier (esp. "High"), we extract the largest price impact quote during selected volatile periods.
 
-# %%
-MARKET_EVENT_DATES = [
-    # Insert tuples, e.g. ("2025-10-10", "2025-10-12")
-    # list of (start_date, end_date) per event
-]
-
-PRICE_IMPACT_EVENT_QUERY = f"""
-SELECT
-  token_address_source,
-  token_address_destination,
-  MAX(price_impact) AS max_price_impact,
-  COUNT(*) AS tx_count,
-  ANY_VALUE(provider) AS sample_provider
-FROM `{quotes_table}`
-WHERE
-  (token_address_source, token_address_destination) IN UNNEST(@whitelist_pairs)
-  AND DATE(timestamp) BETWEEN @event_start AND @event_end
-  -- Optionally, restrict to best_quote_provider or successful quotes if desired
-GROUP BY token_address_source, token_address_destination
-ORDER BY max_price_impact DESC
-"""
-
-# For each market event, run with relevant date window param
-# e.g. for (start, end) in MARKET_EVENT_DATES ...
-
 # %% [markdown]
 # ## 4. Propose Per-Pair Price Impact Thresholds by Priority Tier
 #
@@ -758,23 +737,6 @@ ORDER BY max_price_impact DESC
 # The code below builds a per-pair distribution using recent months (as baseline), for statistical thresholding.
 #
 
-# %%
-PAIR_THRESHOLDS_QUERY = f"""
-SELECT
-  token_address_source,
-  token_address_destination,
-  APPROX_QUANTILES(price_impact, 100)[OFFSET(99)] AS pct_99_price_impact,
-  MAX(price_impact) AS max_price_impact_last_90d,
-  COUNT(*) AS quote_samples
-FROM `{quotes_table}`
-WHERE
-  (token_address_source, token_address_destination) IN UNNEST(@whitelist_pairs)
-  AND DATE(timestamp) >= DATE_SUB(CURRENT_DATE(), INTERVAL 90 DAY)
-GROUP BY token_address_source, token_address_destination
-"""
-
-# The output can be joined with the previous event maxes and whitelist priority to recommend ceilings by tier.
-
 # %% [markdown]
 # ## 5. Discussion & Next Steps
 #
@@ -783,5 +745,3 @@ GROUP BY token_address_source, token_address_destination
 # - **Whitelist maintenance:** Asset lists and tiers should be revised quarterly; process can be automated from market cap APIs plus CoinGecko or similar.
 # - **Data limitations:** Only swaps attempted through the aggregator are visible; market-wide liquidity is not fully observable.
 # - **Further actions:** After setting ceilings, implement monitoring and flagging logic for future anomaly detection in quote pipelines.
-
-# %%
