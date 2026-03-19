@@ -329,74 +329,67 @@ WITH quote_selection AS (
 
 all_token_metadata AS (
     SELECT
-      address
+      LOWER(address) AS address
       , symbol
       , name
       , 'Linea' AS local_network_name
     FROM dataorg-prod.core_data.core__blockchain__linea__fct_tokens
     UNION ALL
     SELECT
-      address
+      LOWER(address) AS address
       , symbol
       , name
       , 'Ethereum' AS local_network_name
     FROM dataorg-prod.core_data.core__blockchain__ethereum__fct_tokens
     UNION ALL
     SELECT
-      address
+      LOWER(address) AS address
       , symbol
       , name
       , 'BNB Chain' AS local_network_name
     FROM dataorg-prod.core_data.core__blockchain__bsc__fct_tokens
     UNION ALL
     SELECT
-      address
+      LOWER(address) AS address
       , symbol
       , name
       , 'Polygon' AS local_network_name
     FROM dataorg-prod.core_data.core__blockchain__polygon__fct_tokens
     UNION ALL
     SELECT
-      address
+      LOWER(address)
       , symbol
       , name
       , 'Base' AS local_network_name
     FROM dataorg-prod.core_data.core__blockchain__base__fct_tokens
     UNION ALL
     SELECT
-      address
+      LOWER(address)
       , symbol
       , name
       , 'Arbitrum' AS local_network_name
     FROM dataorg-prod.core_data.core__blockchain__arbitrum__fct_tokens
     UNION ALL
     SELECT
-      address
+      LOWER(address)
       , symbol
       , name
       , 'Avalanche' AS local_network_name 
     FROM dataorg-prod.core_data.core__blockchain__avalanche__fct_tokens
     UNION ALL
     SELECT
-      address
+      LOWER(address)
       , symbol
       , name
       , 'Optimism' AS local_network_name
     FROM dataorg-prod.core_data.core__blockchain__optimism__fct_tokens
     UNION ALL
     SELECT
-      address
+      LOWER(address)
       , symbol
       , name
       , 'zkSync' AS local_network_name
     FROM dataorg-prod.core_data.core__blockchain__zksync__fct_tokens
-    UNION ALL
-    SELECT
-      hexToSolanaBase58(token_address) AS address
-      , symbol
-      , name
-      , 'Solana' AS local_network_name
-    FROM dataorg-prod.core_data.core__blockchain__solana__fct_tokens
     UNION ALL
     SELECT
       address
@@ -404,6 +397,13 @@ all_token_metadata AS (
       , name
       , 'SEI' AS local_network_name
     FROM dataorg-prod.core_data.core__blockchain__sei__fct_tokens
+    UNION ALL
+    SELECT
+      hexToSolanaBase58(token_address) AS address
+      , symbol
+      , name
+      , 'Solana' AS local_network_name
+    FROM dataorg-prod.core_data.core__blockchain__solana__fct_tokens
     UNION ALL
     SELECT
       hexToTron(contract_address) AS address
@@ -450,11 +450,13 @@ token_address_parsed AS (
       -- Extract the ERC20 contract address from "erc20:0xabc..." tokens
       CASE
         WHEN STARTS_WITH(address_token_id_source, 'erc20:')
-        THEN SPLIT(address_token_id_source, ':')[OFFSET(1)]
+        THEN LOWER( -- metadata table is all lower, but quotes not always lower
+          SPLIT(address_token_id_source, ':')[OFFSET(1)])
       END AS source_erc20_address,
       CASE
         WHEN STARTS_WITH(address_token_id_destination, 'erc20:')
-        THEN SPLIT(address_token_id_destination, ':')[OFFSET(1)]
+        THEN LOWER( -- metadata table is all lower, but quotes not always lower
+          SPLIT(address_token_id_destination, ':')[OFFSET(1)])
       END AS destination_erc20_address,
       -- Extract TRC20 contract address from "trc20:TMwFHYXLJaRUPeW6421aqXL4ZEzPRFGkGT" tokens
       -- Already in Base58Check format from the token IDs
@@ -518,7 +520,8 @@ pd.set_option('display.max_colwidth', None)
 # %%bigquery
 SELECT
     *
-FROM `dataorg-prod.core_data.core__blockchain__solana__fct_tokens`
+FROM `dataorg-prod.core_data.core__blockchain__bsc__fct_tokens`
+WHERE address = LOWER('0x7CD8c22D3F4b66230F73D7FfCB48576233c3fe33')
 LIMIT 5
 
 
@@ -537,6 +540,12 @@ LIMIT 5
     .query("destination_symbol != destination_symbol")
     ['network_destination']
     .value_counts()
+)
+
+# %%
+(pair_bin_df
+    .query("network_source == 'BNB Chain'")
+    .query("source_symbol != source_symbol")
 )
 
 # %%
