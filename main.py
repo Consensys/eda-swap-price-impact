@@ -261,6 +261,7 @@ AS r"""
   checkSum = sha256(sha256(addressBytes)).slice(0, 4);
   return encode58(new Uint8Array([...addressBytes, ...checkSum]));
 """;
+
 WITH quote_selection AS (
     SELECT
       SPLIT(token_address_source, '/')[OFFSET(0)]      AS address_token_chain_source,
@@ -361,6 +362,13 @@ all_token_metadata AS (
       , name
       , 'SEI' AS local_network_name
     FROM dataorg-prod.core_data.core__blockchain__sei__fct_tokens
+    UNION ALL
+    SELECT
+      hexToTron(contract_address) AS address
+      , symbol
+      , name
+      , 'TRON' AS local_network_name
+    FROM dataorg-prod.dune_datashare.tokens_tron_erc20 -- Convert hex to Base58Check format for matching
 ),
 
 token_address_parsed AS (
@@ -379,6 +387,7 @@ token_address_parsed AS (
         WHEN 'eip155:324'   THEN 'zkSync'
         WHEN 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp' THEN 'Solana'
         WHEN 'eip155:1329'  THEN 'SEI'
+        WHEN 'tron:728126428'    THEN 'TRON'
         ELSE NULL
       END AS network_source,
       CASE address_token_chain_destination
@@ -393,6 +402,7 @@ token_address_parsed AS (
         WHEN 'eip155:324'   THEN 'zkSync'
         WHEN 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp' THEN 'Solana'
         WHEN 'eip155:1329'  THEN 'SEI'
+        WHEN 'tron:728126428'    THEN 'TRON'
         ELSE NULL
       END AS network_destination,
       -- Extract the ERC20 contract address from "erc20:0xabc..." tokens
@@ -403,16 +413,26 @@ token_address_parsed AS (
       CASE
         WHEN STARTS_WITH(address_token_id_destination, 'erc20:')
         THEN SPLIT(address_token_id_destination, ':')[OFFSET(1)]
-      END AS destination_erc20_address
+      END AS destination_erc20_address,
+      -- Extract TRC20 contract address from "trc20:TMwFHYXLJaRUPeW6421aqXL4ZEzPRFGkGT" tokens
+      -- Already in Base58Check format from the token IDs
+      CASE
+        WHEN STARTS_WITH(address_token_id_source, 'trc20:')
+        THEN SPLIT(address_token_id_source, ':')[OFFSET(1)]
+      END AS source_trc20_address,
+      CASE
+        WHEN STARTS_WITH(address_token_id_destination, 'trc20:')
+        THEN SPLIT(address_token_id_destination, ':')[OFFSET(1)]
+      END AS destination_trc20_address
     FROM quote_selection
 )
 
 SELECT
   t.*,
-  COALESCE(src_meta.symbol, src_slip44.symbol)  AS source_symbol,
-  COALESCE(src_meta.name, src_slip44.name)      AS source_name,
-  COALESCE(dst_meta.symbol, dst_slip44.symbol)  AS destination_symbol,
-  COALESCE(dst_meta.name, dst_slip44.name)      AS destination_name
+  COALESCE(src_meta.symbol, src_slip44.symbol, src_trc20_meta.symbol)  AS source_symbol,
+  COALESCE(src_meta.name, src_slip44.name, src_trc20_meta.name)        AS source_name,
+  COALESCE(dst_meta.symbol, dst_slip44.symbol, dst_trc20_meta.symbol)  AS destination_symbol,
+  COALESCE(dst_meta.name, dst_slip44.name, dst_trc20_meta.name)        AS destination_name
 FROM token_address_parsed t
 LEFT JOIN `dataorg-prod.dbt_mandrade.slip-44` as src_slip44
   ON CAST(src_slip44.slip44 AS STRING) = SPLIT(t.address_token_id_source, ':')[OFFSET(1)]
@@ -426,6 +446,12 @@ LEFT JOIN all_token_metadata AS src_meta
 LEFT JOIN all_token_metadata AS dst_meta
   ON  dst_meta.local_network_name = t.network_destination
   AND dst_meta.address            = t.destination_erc20_address
+LEFT JOIN all_token_metadata AS src_trc20_meta
+  ON  src_trc20_meta.local_network_name = 'TRON'
+  AND src_trc20_meta.address            = t.source_trc20_address
+LEFT JOIN all_token_metadata AS dst_trc20_meta
+  ON  dst_trc20_meta.local_network_name = 'TRON'
+  AND dst_trc20_meta.address            = t.destination_trc20_address
 
 # %%
 # %%bigquery
@@ -438,8 +464,7 @@ LIMIT 5
 
 # %%
 (pair_bin_df
-    .query('source_symbol == source_symbol or destination_symbol == destination_symbol')
-    # .iloc[0]
+    .query("address_token_chain_source.str.startswith('tron:')", engine='python')
 )
 
 # %%
