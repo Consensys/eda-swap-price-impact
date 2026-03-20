@@ -1088,13 +1088,25 @@ for _col in ["p99_abs_price_impact", "peak_abs_price_impact"]:
 # Whiskers cover the 10th–90th percentile; dots are outlier pairs.
 
 # %%
-fig, ax = plt.subplots(figsize=(10, 6), dpi=150, constrained_layout=True)
+fig, ax = plt.subplots(figsize=(10, 6), dpi=180, constrained_layout=True)
 
 positions_stress   = [1, 4, 7]
 positions_baseline = [2, 5, 8]
 
-def _box(ax, vals, pos, facecolor, alpha, hatch="", median_color="white"):
-    ax.boxplot(
+def _box_and_label(ax, vals, pos, facecolor, alpha, hatch="", median_color="white", pair_labels=None, tier=None, which="stress"):
+    # Compute outliers based on 10th–90th percentiles
+    q10 = np.percentile(vals, 10) if len(vals) > 0 else np.nan
+    q90 = np.percentile(vals, 90) if len(vals) > 0 else np.nan
+    # Indices of outliers
+    outlier_idx = []
+    outlier_vals = []
+    if len(vals) > 0:
+        indices = np.arange(len(vals))
+        outlier_idx = indices[(vals < q10) | (vals > q90)]
+        outlier_vals = vals[(vals < q10) | (vals > q90)]
+
+    # Draw boxplot
+    bp = ax.boxplot(
         vals, positions=[pos], widths=0.7,
         patch_artist=True, notch=False, whis=(10, 90),
         boxprops    =dict(facecolor=facecolor, alpha=alpha, hatch=hatch),
@@ -1104,23 +1116,39 @@ def _box(ax, vals, pos, facecolor, alpha, hatch="", median_color="white"):
         flierprops  =dict(marker=".", color=facecolor, alpha=0.6, markersize=5),
     )
 
+    # Label outlier points
+    if pair_labels is not None and len(outlier_idx) > 0:
+        outlier_labels = np.array(pair_labels)[outlier_idx]
+        for x, y, label in zip(np.full_like(outlier_vals, pos, dtype=float), outlier_vals, outlier_labels):
+            # Slight vertical offset if more than one with the same y
+            ax.annotate(
+                label, 
+                (x, y),
+                xytext=(6, 0), textcoords="offset points",
+                fontsize=7 if which=="stress" else 7, color="black", 
+                va="center", ha="left",
+                bbox=dict(boxstyle="round,pad=0.05", fc="white", ec="none", alpha=0.7)
+            )
+
 for i, tier in enumerate(TIER_ORDER):
     td    = _sp[_sp["tier"] == tier]
     color = TIER_COLORS[tier]
-    s_vals = td["stress_peak_abs"].dropna() * 100
-    b_vals = td["baseline_p99_abs"].dropna() * 100
-    _box(ax, s_vals, positions_stress[i],   color, 0.85)
-    _box(ax, b_vals, positions_baseline[i], color, 0.35, hatch="//", median_color=color)
+    s_vals = td["stress_p70_abs"].dropna() * 100
+    b_vals = td["baseline_p70_abs"].dropna() * 100
+    stress_labels = td.loc[td["stress_p70_abs"].notna(), "pair_label"]
+    baseline_labels = td.loc[td["baseline_p70_abs"].notna(), "pair_label"]
+    _box_and_label(ax, s_vals.values, positions_stress[i],   color, 0.85, pair_labels=stress_labels.values, tier=tier, which="stress")
+    _box_and_label(ax, b_vals.values, positions_baseline[i], color, 0.35, hatch="//", median_color=color, pair_labels=baseline_labels.values, tier=tier, which="baseline")
 
 ax.axhline(THRESHOLD * 100, color="black", linestyle="--", linewidth=1.5)
 tick_centers = [(a + b) / 2 for a, b in zip(positions_stress, positions_baseline)]
 ax.set_xticks(tick_centers)
 ax.set_xticklabels(TIER_ORDER, fontsize=12, fontweight="bold")
-ax.set_ylabel("ABS Price Impact (%)")
+ax.set_ylabel("70% Percentile Price Impact")
 ax.set_title(
-    "Price Impact Distribution: Stress Peak vs Baseline P99 — By Tier\n"
+    "Price Impact Distribution: Stress vs Baseline P70 PER PAIR — By Tier\n"
     "Stress: Feb 3–7, 2026  |  Baseline: Dec 8, 2025 – Jan 11, 2026\n"
-    "Box = IQR  |  Whiskers = 10th–90th pct  |  Dots = outlier pairs",
+    "Box = IQR  |  Whiskers = 10th–90th pct  |  Dots = outlier pairs with pair label",
     fontweight="bold", fontsize=11,
 )
 ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda y, _: f"{y:.0f}%"))
@@ -1227,31 +1255,111 @@ plt.show()
 # Each point is the median P99 across all whitelisted pairs in that tier for that day.
 
 # %%
-_daily_med = (
-    _ds
-    .groupby(["date", "tier"])["p99_abs_price_impact"]
-    .median()
-    .reset_index()
-)
+_ds
 
-fig, ax = plt.subplots(figsize=(9, 5), dpi=150, constrained_layout=True)
+# %%
+import matplotlib.dates as mdates
 
-for tier in TIER_ORDER:
-    td = _daily_med[_daily_med["tier"] == tier].sort_values("date")
-    ax.plot(
-        td["date"], td["p99_abs_price_impact"] * 100,
-        marker="o", color=TIER_COLORS[tier], label=tier, linewidth=2.2, markersize=7,
-    )
+# For each tier, boxplot price impact distribution per day (not just mean)
+fig, ax = plt.subplots(figsize=(11, 6), dpi=150, constrained_layout=True)
 
+# Prepare data for boxplot: for each date, for each tier, get list of price impacts
+dates_sorted = sorted(_ds["date"].unique())
+date_labels = [pd.to_datetime(dt).strftime("%b %d") for dt in dates_sorted]
+
+positions = {}
+outlier_annotations = []
+for i, tier in enumerate(TIER_ORDER):
+    # For each date, grab impacts for this tier, order days, prepare for boxplotting and annotation
+    data = []
+    date_pos = []
+    datum_indices = []  # hold DataFrame indices for outlier mapping
+    for j, date in enumerate(dates_sorted):
+        subset = _ds[( _ds["date"] == date) & (_ds["tier"] == tier)].reset_index()
+        datum = subset["avg_abs_price_impact"] * 100
+        if len(datum) > 0:
+            data.append(datum)
+            date_pos.append(j + i*(0.18) - 0.18)
+            datum_indices.append(subset)
+        else:
+            datum_indices.append(None)
+    if data:
+        bp = ax.boxplot(
+            data,
+            positions=date_pos,
+            widths=0.15,
+            patch_artist=True,
+            boxprops=dict(facecolor=TIER_COLORS[tier], color=TIER_COLORS[tier], alpha=0.36),
+            medianprops=dict(color=TIER_COLORS[tier], linewidth=2),
+            whiskerprops=dict(color=TIER_COLORS[tier], alpha=0.65),
+            flierprops=dict(markerfacecolor=TIER_COLORS[tier], marker='o', alpha=0.3, markersize=4),
+            capprops=dict(color=TIER_COLORS[tier], alpha=0.65),
+            showfliers=True,
+        )
+        positions[tier] = date_pos
+        # --- Annotate outlier points with pair_label ---
+        # bp["fliers"] is a list of Line2D, one per box
+        for box_num, flier in enumerate(bp["fliers"]):
+            # Sometimes a date may have no outlier (empty array)
+            outlier_yval = flier.get_ydata()
+            outlier_xval = flier.get_xdata()
+            if len(outlier_yval) == 0:
+                continue
+            subset = datum_indices[box_num]
+            if subset is None:
+                continue
+            data_this_box = data[box_num]
+            # Outlier definition: default is 1.5*IQR, compute it explicitly
+            q1 = np.percentile(data_this_box, 25)
+            q3 = np.percentile(data_this_box, 75)
+            iqr = q3 - q1
+            lower = q1 - 1.5 * iqr
+            upper = q3 + 1.5 * iqr
+            outlier_mask = (data_this_box < lower) | (data_this_box > upper)
+            # For each outlier, fetch pair_label and annotate
+            outlier_indices = np.where(outlier_mask)[0]
+            for ox, oy in zip(outlier_xval, outlier_yval):
+                # Find which value this is in the data, to get the label
+                idxes = (np.abs(data_this_box.values - oy) < 1e-8).nonzero()[0]
+                # Handle possible duplicates (multiple pairs at same value)
+                for idx in idxes:
+                    if idx in outlier_indices:
+                        pair_label = subset.iloc[idx]["pair_label"] if "pair_label" in subset.columns else ""
+                        # Avoid overlapping labels: apply vertical nudge
+                        nudge = (outlier_xval == ox).sum() * 0.02  # basic separation if needed
+                        ax.annotate(
+                            f"{pair_label}",
+                            xy=(ox, oy),
+                            xycoords='data',
+                            xytext=(3, 3+nudge),
+                            textcoords='offset points',
+                            fontsize=7,
+                            fontweight='bold',
+                            color=TIER_COLORS[tier],
+                            bbox=dict(boxstyle="round,pad=0.15", fc="#ffffffdd", ec=TIER_COLORS[tier], lw=0.3),
+                            zorder=11,
+                        )
+
+# Draw threshold line
 ax.axhline(THRESHOLD * 100, color="black", linestyle="--", linewidth=1.5, label="25% threshold")
-ax.set_ylabel("Median P99 ABS Price Impact across pairs (%)")
+
+# Custom x-ticks: group ticks in each cluster in the middle of the cluster for each date
+xticks = [i for i in range(len(dates_sorted))]
+ax.set_xticks(xticks)
+ax.set_xticklabels(date_labels, fontsize=12, fontweight="bold")
+
+ax.set_ylabel("ABS Price Impact across pairs (%)")
 ax.set_title(
-    "Daily Median P99 Price Impact by Tier — Stress Window Feb 3–7, 2026",
+    "Daily ABS Price Impact by Tier (Boxplot) — Stress Window Feb 3–7, 2026",
     fontweight="bold", fontsize=11,
 )
 ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda y, _: f"{y:.0f}%"))
-ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %d"))
 ax.spines[["top", "right"]].set_visible(False)
-ax.legend(fontsize=9)
-plt.savefig("chart4_daily_tier_evolution.png", dpi=150, bbox_inches="tight")
+
+# Custom legend
+legend_patches = [plt.Line2D([0], [0], color=TIER_COLORS[tier], lw=8, label=tier) for tier in TIER_ORDER]
+legend_patches.append(plt.Line2D([0], [0], color="black", linestyle="--", lw=2, label="25% threshold"))
+ax.legend(handles=legend_patches, fontsize=9)
+
+plt.savefig("chart4_daily_tier_boxplot.png", dpi=150, bbox_inches="tight")
 plt.show()
