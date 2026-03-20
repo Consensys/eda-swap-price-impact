@@ -36,19 +36,23 @@ import matplotlib.pyplot as plt
 import matplotlib.ticker as mticker
 
 # %%
+# %load_ext google.cloud.bigquery
+
+# %%
 client = bigquery.Client()
 quotes_table = "dataorg-prod.raw_segment_metamask_mobile.unified_swap_bridge_quotes_received"
 
 CURRENT_THRESHOLD = "0.25"  # ABS(price_impact) level that currently triggers a warning
 
 # Primary stress event window: Trump tariff shock
-STRESS_START      = "2025-10-07"
-STRESS_END        = "2025-10-14"
-STRESS_FOCUS_DATE = "2025-10-10"
+STRESS_START      = "2026-02-03"
+STRESS_END        = "2026-02-07"
+STRESS_FOCUS_DATE = "2026-02-05"
 
 # Calm pre-event baseline
-BASELINE_START = "2025-09-01"
-BASELINE_END   = "2025-09-30"
+BASELINE_START = "2025-12-08"
+BASELINE_END   = "2026-01-11"
+
 
 # %% [markdown]
 # ## 1. Load Whitelist and Slip44 Coverage
@@ -78,13 +82,8 @@ symbol_to_slip44_id: dict[str, str] = (
     .to_dict()
 )
 
-# Supplemental overrides for assets whose slip44 IDs are valid but absent from
-# the local slip44.csv (e.g. high-numbered entries like ADA=1815).
 # Edit this dict to add or correct any entry without touching the CSV.
 SLIP44_OVERRIDES: dict[str, str] = {
-    "ADA":  "slip44:1815",
-    "HBAR": "slip44:3030",
-    "SUI":  "slip44:784",
     # Add more here as needed, e.g.:
     # "ATOM": "slip44:118",
     # "AVAX": "slip44:9005",
@@ -121,13 +120,10 @@ print(slip44_coverage[["slip44_token_id", "matching_strategy"]].to_string())
 # no need to pre-resolve token addresses for the whitelist.
 #
 # Key stats per (date, source_token, destination_token):
-# - `peak_abs_price_impact`: MAX(ABS(price_impact)) — the stress ceiling
-# - `p99_abs_price_impact`, `p95_abs_price_impact`: tail percentiles
-# - `quotes_above_current_threshold`: how many quotes would have triggered today's 25% warning
-# - `pct_above_current_threshold`: fraction of quotes above the 25% threshold
-
-# %%
-# %load_ext google.cloud.bigquery
+#  - `peak_abs_price_impact`: `MAX(ABS(price_impact))` — the highest observed absolute price impact for the pair/day (the "stress ceiling")
+#  - `p99_abs_price_impact`, `p95_abs_price_impact`: 99th and 95th percentiles of ABS(price_impact), showing the behavior of the most extreme 1%/5% quotes
+#  - `quotes_above_current_threshold`: the count of quotes where ABS(price_impact) exceeded the current 25% warning level
+#  - `pct_above_current_threshold`: the percentage of quotes above the 25% threshold for that pair/day
 
 # %%
 # %%bigquery stress_df --params {"query_start": "2026-02-03", "query_end": "2025-02-07", "current_threshold": "0.25"}
@@ -250,6 +246,9 @@ SELECT
   MIN(price_impact) AS min_price_impact,
   MAX(ABS(price_impact)) AS peak_abs_price_impact,
   AVG(ABS(price_impact)) AS avg_abs_price_impact,
+  APPROX_QUANTILES(ABS(price_impact), 100)[SAFE_OFFSET(70)] AS p70_abs_price_impact,
+  APPROX_QUANTILES(ABS(price_impact), 100)[SAFE_OFFSET(80)] AS p80_abs_price_impact,
+  APPROX_QUANTILES(ABS(price_impact), 100)[SAFE_OFFSET(90)] AS p90_abs_price_impact,
   APPROX_QUANTILES(ABS(price_impact), 100)[SAFE_OFFSET(95)] AS p95_abs_price_impact,
   APPROX_QUANTILES(ABS(price_impact), 100)[SAFE_OFFSET(99)] AS p99_abs_price_impact,
   COUNTIF(ABS(price_impact) > 0.25) AS quotes_above_current_threshold,
@@ -396,17 +395,6 @@ print(f"Stress query returned {len(stress_df):,} rows ({stress_df['date'].nuniqu
 # %%
 stress_df.sort_values('quote_count', ascending=False)
 
-# %%
-# # --- Run stress window query (Oct 7–14, 2025 — includes the Oct 10 shock) ---
-# job_config = bigquery.QueryJobConfig(
-#     query_parameters=[
-#         bigquery.ScalarQueryParameter("query_start", "DATE", STRESS_START),
-#         bigquery.ScalarQueryParameter("query_end",   "DATE", STRESS_END),
-#     ]
-# )
-# stress_df = client.query(VOLATILITY_QUERY, job_config=job_config).to_dataframe()
-# print(f"Stress query returned {len(stress_df):,} rows ({stress_df['date'].nunique()} days)")
-
 # %% [markdown]
 # #### Run Baseline
 
@@ -531,6 +519,9 @@ SELECT
   MIN(price_impact) AS min_price_impact,
   MAX(ABS(price_impact)) AS peak_abs_price_impact,
   AVG(ABS(price_impact)) AS avg_abs_price_impact,
+  APPROX_QUANTILES(ABS(price_impact), 100)[SAFE_OFFSET(70)] AS p70_abs_price_impact,
+  APPROX_QUANTILES(ABS(price_impact), 100)[SAFE_OFFSET(80)] AS p80_abs_price_impact,
+  APPROX_QUANTILES(ABS(price_impact), 100)[SAFE_OFFSET(90)] AS p90_abs_price_impact,
   APPROX_QUANTILES(ABS(price_impact), 100)[SAFE_OFFSET(95)] AS p95_abs_price_impact,
   APPROX_QUANTILES(ABS(price_impact), 100)[SAFE_OFFSET(99)] AS p99_abs_price_impact,
   COUNTIF(ABS(price_impact) > 0.25) AS quotes_above_current_threshold,
@@ -539,7 +530,7 @@ SELECT
   ) AS pct_above_current_threshold
 FROM `dataorg-prod.raw_segment_metamask_mobile.unified_swap_bridge_quotes_received`
 WHERE DATE(timestamp) >= '2025-12-08' 
-    AND DATE(timestamp) <= '2025-12-15'
+    AND DATE(timestamp) <= '2026-01-11'
     AND price_impact IS NOT NULL
     AND ABS(price_impact) <= 1.0   -- cap at 100%: values above are data artefacts
 GROUP BY 1, 2, 3, 4, 5
@@ -732,34 +723,43 @@ print(f"\nUnique pairs found in stress data:\n{stress_matched['pair_label'].valu
 # %%
 # Aggregate across network variants:
 # For stress, keep per-day rows but take max across networks for each (date, pair_label).
+# Note: see @analysis.ipynb (121-125) -- update quantiles if column list changes.
 stress_per_day = (
     stress_matched
     .groupby(["date", "tier", "base_asset", "counter_asset", "pair_label"], as_index=False)
     .agg(
-        quote_count                  = ("quote_count",                  "sum"),
-        peak_abs_price_impact        = ("peak_abs_price_impact",        "max"),
-        p99_abs_price_impact         = ("p99_abs_price_impact",         "max"),
-        p95_abs_price_impact         = ("p95_abs_price_impact",         "max"),
-        avg_abs_price_impact         = ("avg_abs_price_impact",         "mean"),
+        quote_count                    = ("quote_count",                  "sum"),
+        peak_abs_price_impact          = ("peak_abs_price_impact",        "max"),
+        p99_abs_price_impact           = ("p99_abs_price_impact",         "max"),
+        p95_abs_price_impact           = ("p95_abs_price_impact",         "max"),
+        avg_abs_price_impact           = ("avg_abs_price_impact",         "mean"),
         quotes_above_current_threshold = ("quotes_above_current_threshold", "sum"),
-        pct_above_current_threshold  = ("pct_above_current_threshold",  "max"),
+        pct_above_current_threshold    = ("pct_above_current_threshold",  "max"),
+        p70_abs_price_impact           = ("p70_abs_price_impact",         "max"),
+        p80_abs_price_impact           = ("p80_abs_price_impact",         "max"),
+        p90_abs_price_impact           = ("p90_abs_price_impact",         "max"),
     )
 )
 
 # For baseline, aggregate across the entire month + network variants.
+# Note: see @analysis.ipynb (121-125) -- update quantiles if column list changes.
 baseline_agg = (
     baseline_matched
     .groupby(["tier", "base_asset", "counter_asset", "pair_label"], as_index=False)
     .agg(
-        baseline_quote_count         = ("quote_count",          "sum"),
-        baseline_peak_abs            = ("peak_abs_price_impact", "max"),
-        baseline_p99_abs             = ("p99_abs_price_impact",  "max"),
-        baseline_avg_abs             = ("avg_abs_price_impact",  "mean"),
+        baseline_quote_count   = ("quote_count",                "sum"),
+        baseline_peak_abs      = ("peak_abs_price_impact",      "max"),
+        baseline_p99_abs       = ("p99_abs_price_impact",       "max"),
+        baseline_avg_abs       = ("avg_abs_price_impact",       "mean"),
+        baseline_p70_abs       = ("p70_abs_price_impact",       "max"),
+        baseline_p80_abs       = ("p80_abs_price_impact",       "max"),
+        baseline_p90_abs       = ("p90_abs_price_impact",       "max"),
     )
 )
 
 # %%
-stress_per_day
+stress_per_day.to_csv("daily_stress_data.csv")
+baseline_agg.to_csv("baseline_data.csv")
 
 # %% [markdown]
 # ## 4. Stress Day Analysis: Feb 5-6, 2025
@@ -768,55 +768,10 @@ stress_per_day
 # (how much worse was Feb 5-6 vs. the calm December baseline).
 
 # %%
-# Ensure dates are all strings before comparison to avoid dtype mismatch
-stress_per_day_str_dates = stress_per_day.copy()
-stress_per_day_str_dates["date"] = stress_per_day_str_dates["date"].astype(str)
-
-feb6_df = (
-    stress_per_day_str_dates[stress_per_day_str_dates["date"] == '2025-02-05']
-    .merge(baseline_agg, on=["tier", "base_asset", "counter_asset", "pair_label"], how="left")
-)
-
-# Now safely add columns, handling possible NaNs and dtype issues
-feb6_df["stress_multiplier"] = feb6_df["peak_abs_price_impact"] / feb6_df["baseline_p99_abs"].replace(0, np.nan)
-
-feb6_df["exceeds_current_threshold"] = feb6_df["peak_abs_price_impact"] > 0.25
-
-feb6_df = feb6_df.sort_values("peak_abs_price_impact", ascending=False)
-
-print(f"Pairs with data on '2025-02-05': {len(feb6_df)}")
-print(f"Pairs EXCEEDING current 25% threshold: "
-      f"{feb6_df['exceeds_current_threshold'].sum()}")
-
-display_cols = [
-    "tier", "pair_label", "quote_count",
-    "peak_abs_price_impact", "p99_abs_price_impact",
-    "baseline_p99_abs", "stress_multiplier",
-    "pct_above_current_threshold", "exceeds_current_threshold",
-]
-print("\n--- High-tier pairs on Feb 5-6 ---")
-high_tier_df = feb6_df[feb6_df["tier"] == "High"][display_cols]
-if high_tier_df.empty:
-    print("No data available for high-tier pairs on Feb 5-6.")
-    print("\nEmpty DataFrame\n")
-    print("Columns:", list(high_tier_df.columns))
-    print("Index: []")
-else:
-    print(high_tier_df.to_string(index=False, float_format="{:.3f}".format))
-
-# %%
-(stress_per_day_str_dates
-    .assign(date=pd.to_datetime(stress_per_day_str_dates["date"]))
-    .set_index('date')
-    .loc['2026-02-05':'2026-02-06']
-    .reset_index()
-)
-
-# %%
-# Fix: Show all rows for Feb 5 *and* Feb 6, 2026, with columns of interest, sorted by price impact.
+# Show all rows for Feb 5 *and* Feb 6, 2026, with expanded percentiles columns.
 df_feb5_feb6 = (
-    stress_per_day_str_dates
-    .assign(date=pd.to_datetime(stress_per_day_str_dates["date"]))
+    stress_per_day
+    .assign(date=pd.to_datetime(stress_per_day["date"]))
     .set_index('date')
     .loc['2026-02-05':'2026-02-06']
     .reset_index()
@@ -826,38 +781,59 @@ if df_feb5_feb6.empty:
     print("No stress day data available for Feb 5-6, 2026.")
     display(df_feb5_feb6)
 else:
-    # Columns to show
+    # Expanded columns to show all percentiles and stats of interest
     show_cols = [
         "date", "tier", "pair_label", "base_asset", "counter_asset", "quote_count",
-        "peak_abs_price_impact", "p99_abs_price_impact", "pct_above_current_threshold"
+        "peak_abs_price_impact",
+        "p99_abs_price_impact",
+        "p95_abs_price_impact",
+        "p90_abs_price_impact",
+        "p80_abs_price_impact",
+        "p70_abs_price_impact",
+        "avg_abs_price_impact",
+        "pct_above_current_threshold"
     ]
     # Sort for easy reading
     display(df_feb5_feb6[show_cols].sort_values(
         ["date", "tier", "peak_abs_price_impact"], ascending=[True, True, False]
     ).reset_index(drop=True))
 
-# %%
-df_feb5_feb6[show_cols].sort_values(
-        ["date", "tier", "peak_abs_price_impact"], ascending=[True, True, False]
-    )
+df_feb5_feb6.to_csv("feb5_feb6_focus_data.csv")
 
 # %%
 # Full stress window: worst day per pair across Feb 3-7
 
 # Ensure correct dtypes to avoid comparison errors
 stress_per_day_clean = stress_per_day.copy()
-stress_per_day_clean["peak_abs_price_impact"] = pd.to_numeric(stress_per_day_clean["peak_abs_price_impact"], errors="coerce")
-stress_per_day_clean["p99_abs_price_impact"] = pd.to_numeric(stress_per_day_clean["p99_abs_price_impact"], errors="coerce")
-stress_per_day_clean["pct_above_current_threshold"] = pd.to_numeric(stress_per_day_clean["pct_above_current_threshold"], errors="coerce")
-stress_per_day_clean["quote_count"] = pd.to_numeric(stress_per_day_clean["quote_count"], errors="coerce")
+for col in [
+    "peak_abs_price_impact",
+    "p99_abs_price_impact",
+    "p95_abs_price_impact",
+    "p90_abs_price_impact",
+    "p80_abs_price_impact",
+    "p70_abs_price_impact",
+    "pct_above_current_threshold",
+    "quote_count"
+]:
+    if col in stress_per_day_clean.columns:
+        stress_per_day_clean[col] = pd.to_numeric(stress_per_day_clean[col], errors="coerce")
 
 # Also ensure CURRENT_THRESHOLD is float, and baseline_agg columns are correct type
 CURRENT_THRESHOLD_FLOAT = float(CURRENT_THRESHOLD)
 baseline_agg_clean = baseline_agg.copy()
-baseline_agg_clean["baseline_p99_abs"] = pd.to_numeric(baseline_agg_clean["baseline_p99_abs"], errors="coerce")
+for col in [
+    "baseline_p99_abs",
+    "baseline_p95_abs",
+    "baseline_p90_abs",
+    "baseline_p80_abs",
+    "baseline_p70_abs"
+]:
+    if col in baseline_agg_clean.columns:
+        baseline_agg_clean[col] = pd.to_numeric(baseline_agg_clean[col], errors="coerce")
 
 group_cols = ["tier", "base_asset", "counter_asset", "pair_label"]
 
+# Aggregate stress data per pair across window
 agg_df = (
     stress_per_day_clean
     .groupby(group_cols, as_index=False)
@@ -865,27 +841,58 @@ agg_df = (
         stress_peak_abs        = ("peak_abs_price_impact", "max"),
         stress_peak_date       = ("peak_abs_price_impact", lambda s: stress_per_day_clean.loc[s.idxmax(), "date"]),
         stress_p99_abs         = ("p99_abs_price_impact",  "max"),
+        stress_p95_abs         = ("p95_abs_price_impact",  "max"),
+        stress_p90_abs         = ("p90_abs_price_impact",  "max"),
+        stress_p80_abs         = ("p80_abs_price_impact",  "max"),
+        stress_p70_abs         = ("p70_abs_price_impact",  "max"),
         stress_total_quotes    = ("quote_count",           "sum"),
         stress_pct_above_threshold = ("pct_above_current_threshold", "max"),
     )
 )
 
-# merge and assign additional calculated columns, with dtype safety
+# Merge and assign calculated columns, with dtype safety
 stress_peak = (
     agg_df
     .merge(baseline_agg_clean, on=group_cols, how="left")
 )
 
-# Replace 0s in baseline_p99_abs to avoid division by zero, coerce floats
-stress_peak["baseline_p99_abs"] = pd.to_numeric(stress_peak["baseline_p99_abs"], errors="coerce").replace(0, np.nan)
+# Replace 0s in baseline quantiles to avoid division by zero, coerce floats
+for col in [
+    "baseline_p99_abs",
+    "baseline_p95_abs",
+    "baseline_p90_abs",
+    "baseline_p80_abs",
+    "baseline_p70_abs"
+]:
+    if col in stress_peak.columns:
+        stress_peak[col] = pd.to_numeric(stress_peak[col], errors="coerce").replace(0, np.nan)
+
 stress_peak["stress_peak_abs"] = pd.to_numeric(stress_peak["stress_peak_abs"], errors="coerce")
 stress_peak["stress_multiplier"] = stress_peak["stress_peak_abs"] / stress_peak["baseline_p99_abs"]
-stress_peak["exceeds_threshold"] = stress_peak["stress_peak_abs"] > CURRENT_THRESHOLD_FLOAT
+
+# Add "exceeds_threshold" at each percentile, plus for peak
+percentile_cols = [
+    ("stress_peak_abs",      None),
+    ("stress_p99_abs",  "baseline_p99_abs"),
+    ("stress_p95_abs",  "baseline_p95_abs"),
+    ("stress_p90_abs",  "baseline_p90_abs"),
+    ("stress_p80_abs",  "baseline_p80_abs"),
+    ("stress_p70_abs",  "baseline_p70_abs"),
+]
+
+for stress_col, baseline_col in percentile_cols:
+    # Compare to current threshold rather than baseline, as asked
+    stress_peak[f"exceeds_threshold_{stress_col}"] = (
+        pd.to_numeric(stress_peak[stress_col], errors="coerce") > CURRENT_THRESHOLD_FLOAT
+    )
 
 stress_peak = stress_peak.sort_values(["tier", "stress_peak_abs"], ascending=[True, False])
 
-print("Pairs exceeding current threshold in stress window by tier:")
-print(stress_peak.groupby("tier")["exceeds_threshold"].sum())
+print("Number of pairs exceeding current threshold during stress window, for each percentile statistic and by tier:")
+for stress_col, _ in percentile_cols:
+    colname = f"exceeds_threshold_{stress_col}"
+    print(f"\n--- {stress_col.replace('stress_','').replace('_abs','').upper()} ---")
+    print(stress_peak.groupby("tier")[colname].sum())
 
 # %% [markdown]
 # ## 5. Visualization: Peak Price Impact by Pair (Stress Window)
@@ -921,17 +928,28 @@ for bar, (_, row) in zip(bars, sorted_df.iterrows()):
         va="center", ha="left", fontsize=8, color="#333333",
     )
 
-# Baseline p99 as scatter overlay
-ax.scatter(
-    sorted_df["baseline_p99_abs"] * 100,
-    sorted_df["pair_label"],
-    color="black", marker="|", s=80, linewidths=2,
-    zorder=5, label="Sep baseline p99",
-)
+# Baseline quantile overlays - now labeled by the new baseline window per @analysis.ipynb (131-132)
+baseline_marker_specs = [
+    # (column name, display label, color, zorder)
+    ("baseline_p70_abs", "Dec 8, 2025 - Jan 11, 2026 p70", "#6b6ecf", 3),
+    ("baseline_p80_abs", "Dec 8, 2025 - Jan 11, 2026 p80", "#9c9ede", 4),
+    ("baseline_p90_abs", "Dec 8, 2025 - Jan 11, 2026 p90", "#636363", 5),
+    ("baseline_p95_abs", "Dec 8, 2025 - Jan 11, 2026 p95", "#252525", 6),
+    ("baseline_p99_abs", "Dec 8, 2025 - Jan 11, 2026 p99", "black", 7),
+]
+
+for col, label, c, z in baseline_marker_specs:
+    if col in sorted_df.columns:
+        ax.scatter(
+            sorted_df[col] * 100,
+            sorted_df["pair_label"],
+            color=c, marker="|", s=80, linewidths=2,
+            zorder=z, label=label,
+        )
 
 # Current 25% threshold
 ax.axvline(
-    CURRENT_THRESHOLD * 100,
+    0.25 * 100,
     color="#2ca02c", linestyle="--", linewidth=1.5,
     label=f"Current threshold (25%)",
 )
@@ -939,7 +957,7 @@ ax.axvline(
 ax.set_xlabel("Peak ABS Price Impact (%)")
 ax.set_title(
     f"High-Priority Pairs — Peak Price Impact\n"
-    f"Stress window: {STRESS_START} → {STRESS_END}  |  Baseline: Sep 2025",
+    f"Stress window: {STRESS_START} → {STRESS_END}  |  Baseline: Dec 8, 2025 – Jan 11, 2026",
     fontsize=12, fontweight="bold",
 )
 ax.legend(loc="lower right", fontsize=9)
@@ -962,14 +980,17 @@ pd.set_option("display.float_format", "{:.4f}".format)
 
 summary_cols = [
     "tier", "pair_label",
-    "stress_peak_abs", "stress_p99_abs",
-    "baseline_p99_abs", "baseline_avg_abs",
+    "stress_peak_abs", "stress_p99_abs", "stress_p95_abs", "stress_p90_abs", "stress_p80_abs", "stress_p70_abs",
+    "baseline_p99_abs", "baseline_p90_abs", "baseline_p80_abs", "baseline_p70_abs",
+    "baseline_avg_abs",
     "stress_multiplier", "stress_pct_above_threshold",
-    "exceeds_threshold",
 ]
 
+# Remove columns that aren't in the DataFrame
+summary_cols_available = [col for col in summary_cols if col in stress_peak.columns]
+
 (
-    stress_peak[summary_cols]
+    stress_peak[summary_cols_available]
     .sort_values(["tier", "stress_peak_abs"], ascending=[True, False])
     .reset_index(drop=True)
 )
