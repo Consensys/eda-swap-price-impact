@@ -10,3 +10,4 @@ wheels/
 .venv
 *.ipynb
 slip44.txt
+*.png
