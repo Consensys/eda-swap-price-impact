@@ -1058,6 +1058,9 @@ summary_cols_available = [col for col in summary_cols if col in stress_peak.colu
 ).to_csv("stress_peak_summary.csv")
 
 
+# %%
+stress_peak[summary_cols_available]
+
 # %% [markdown]
 # ## 7. Charts: Stress vs Baseline Price Impact — Tier Comparison
 #
@@ -1175,17 +1178,6 @@ plt.show()
 # Dashed line = current 25% production threshold.
 
 # %%
-_plot.columns
-
-# %%
-from plotnine import (
-    ggplot, aes, geom_bar, geom_point, geom_vline, scale_fill_manual,
-    theme_minimal, theme, element_text, element_blank, xlab, ylab, ggtitle
-)
-from matplotlib import pyplot as plt
-from matplotlib.gridspec import GridSpec
-
-# Prepare data for all plots:
 _tier_rank = {t: i for i, t in enumerate(TIER_ORDER)}
 _plot = (
     _sp
@@ -1195,105 +1187,34 @@ _plot = (
 )
 _plot["y_label"] = "[" + _plot["tier"].str[0] + "] " + _plot["pair_label"]
 
-# Chart 1: Per-pair stress_peak_abs bar, with baseline_p99_abs as a tick on bar
-data1 = _plot.copy()
-data1["stress_peak_abs_percent"] = data1["stress_peak_abs"] * 100
-data1["baseline_p99_abs_percent"] = data1["baseline_p99_abs"] * 100
-
-# Chart 2: Per-pair stress_p99_abs bar, with baseline_p90_abs as a tick
-data2 = _plot.copy()
-data2["stress_p99_abs_percent"] = data2["stress_p99_abs"] * 100
-data2["baseline_p90_abs_percent"] = data2["baseline_p90_abs"] * 100
-
-# Chart 3: Per-pair stress_p95_abs bar, with baseline_p80_abs as a tick
-data3 = _plot.copy()
-data3["stress_p95_abs_percent"] = data3["stress_p95_abs"] * 100
-data3["baseline_p80_abs_percent"] = data3["baseline_p80_abs"] * 100
-
-tier_palette = {t: TIER_COLORS[t] for t in TIER_ORDER}
-
-# Figure layout for 3 horizontal subplots using matplotlib + plotnine
-n = len(_plot)
-fig = plt.figure(figsize=(18, max(8, n * 0.22)), dpi=150)
-gs = GridSpec(1, 3, figure=fig, width_ratios=[1, 1, 1], wspace=0.20)
-
-plots = [
-    # 1. PEAK bar + baseline P99 tick
-    ggplot(data1, aes(y="y_label", x="stress_peak_abs_percent", fill="tier")) +
-        geom_bar(stat="identity", width=0.7, alpha=0.82, show_legend=True) +
-        geom_point(
-            data=data1[data1["baseline_p99_abs"].notna()],
-            mapping=aes(x="baseline_p99_abs_percent", y="y_label"),
-            color="black", shape="|", size=5
-        ) +
-        geom_vline(xintercept=THRESHOLD * 100, linetype="dashed", color="black") +
-        scale_fill_manual(values=tier_palette) +
-        xlab("ABS Price Impact (%)") + ylab(None) +
-        ggtitle(
-            "Peak ABS Price Impact (Stress Window)\nBaseline P99 as black tick"
-        ) +
-        theme_minimal() +
-        theme(
-            legend_position='bottom',
-            axis_text_y=element_text(size=7),
-            figure_size=(6, max(8, n * 0.22)),
-            plot_title=element_text(weight="bold"),
-        ),
-    # 2. stress_p99_abs bar + baseline_p90_abs as tick
-    ggplot(data2, aes(y="y_label", x="stress_p99_abs_percent", fill="tier")) +
-        geom_bar(stat="identity", width=0.7, alpha=0.82, show_legend=False) +
-        geom_point(
-            data=data2[data2["baseline_p90_abs"].notna()],
-            mapping=aes(x="baseline_p90_abs_percent", y="y_label"),
-            color="black", shape="|", size=5
-        ) +
-        geom_vline(xintercept=THRESHOLD * 100, linetype="dashed", color="black") +
-        scale_fill_manual(values=tier_palette) +
-        xlab("ABS Price Impact (%)") + ylab(None) +
-        ggtitle(
-            "99th Percentile ABS Price Impact (Stress)\nBaseline P90 as black tick"
-        ) +
-        theme_minimal() +
-        theme(
-            legend_position='none',
-            axis_text_y=element_blank(),
-            figure_size=(6, max(8, n * 0.22)),
-            plot_title=element_text(weight="bold"),
-        ),
-    # 3. stress_p95_abs bar + baseline_p80_abs as tick
-    ggplot(data3, aes(y="y_label", x="stress_p95_abs_percent", fill="tier")) +
-        geom_bar(stat="identity", width=0.7, alpha=0.82, show_legend=False) +
-        geom_point(
-            data=data3[data3["baseline_p80_abs"].notna()],
-            mapping=aes(x="baseline_p80_abs_percent", y="y_label"),
-            color="black", shape="|", size=5
-        ) +
-        geom_vline(xintercept=THRESHOLD * 100, linetype="dashed", color="black") +
-        scale_fill_manual(values=tier_palette) +
-        xlab("ABS Price Impact (%)") + ylab(None) +
-        ggtitle(
-            "95th Percentile ABS Price Impact (Stress)\nBaseline P80 as black tick"
-        ) +
-        theme_minimal() +
-        theme(
-            legend_position='none',
-            axis_text_y=element_blank(),
-            figure_size=(6, max(8, n * 0.22)),
-            plot_title=element_text(weight="bold"),
-        )
-]
-
-for i, p in enumerate(plots):
-    ax = fig.add_subplot(gs[0, i])
-    # p._draw_using_figure(fig, [ax])
-
-plt.suptitle(
-    "Per-Pair Price Impact During Stress Window (Feb 3–7, 2026)\n"
-    "[H]igh | [M]edium | [L]ow Tiers   |   Dashed line = 25% threshold   |   Black tick = Baseline Quantile",
-    fontsize=16, fontweight="bold", y=1.03
+fig, ax = plt.subplots(
+    figsize=(9, max(8, len(_plot) * 0.32)), dpi=150, constrained_layout=True
 )
-plt.tight_layout()
-plt.savefig("chart2_per_pair_stress_plotnine.png", dpi=150, bbox_inches="tight")
+ax.barh(
+    _plot["y_label"], _plot["stress_peak_abs"] * 100,
+    color=[TIER_COLORS[t] for t in _plot["tier"]], alpha=0.82, height=0.72,
+)
+_has_bl = _plot["baseline_p99_abs"].notna()
+ax.scatter(
+    _plot.loc[_has_bl, "baseline_p99_abs"] * 100,
+    _plot.loc[_has_bl, "y_label"],
+    marker="|", s=120, linewidths=2.5, color="black", zorder=5,
+)
+ax.axvline(THRESHOLD * 100, color="black", linestyle="--", linewidth=1.5)
+ax.set_xlabel("ABS Price Impact (%)")
+ax.set_title(
+    "Per-Pair Peak Price Impact During Stress Window  [H=High  M=Medium  L=Low]\n"
+    "Feb 3–7, 2026  |  Baseline P99 shown as  |",
+    fontweight="bold", fontsize=11,
+)
+ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda x, _: f"{x:.0f}%"))
+ax.spines[["top", "right"]].set_visible(False)
+tier_patches = [mpatches.Patch(color=TIER_COLORS[t], alpha=0.82, label=t) for t in TIER_ORDER]
+bl_marker    = plt.Line2D([0], [0], color="black", marker="|", linestyle="none",
+                           markersize=10, markeredgewidth=2.5, label="Baseline P99")
+thr_line     = plt.Line2D([0], [0], color="black", linestyle="--", label="25% threshold")
+ax.legend(handles=tier_patches + [bl_marker, thr_line], fontsize=8, loc="lower right")
+plt.savefig("chart2_per_pair_stress.png", dpi=150, bbox_inches="tight")
 plt.show()
 
 # %% [markdown]
