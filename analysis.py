@@ -826,7 +826,8 @@ for col in [
     "baseline_p95_abs",
     "baseline_p90_abs",
     "baseline_p80_abs",
-    "baseline_p70_abs"
+    "baseline_p70_abs",
+    "baseline_pct_above_threshold"
 ]:
     if col in baseline_agg_clean.columns:
         baseline_agg_clean[col] = pd.to_numeric(baseline_agg_clean[col], errors="coerce")
@@ -863,6 +864,7 @@ for col in [
     "baseline_p90_abs",
     "baseline_p80_abs",
     "baseline_p70_abs"
+    "baseline_pct_above_threshold"
 ]:
     if col in stress_peak.columns:
         stress_peak[col] = pd.to_numeric(stress_peak[col], errors="coerce").replace(0, np.nan)
@@ -894,6 +896,16 @@ for stress_col, _ in percentile_cols:
     print(f"\n--- {stress_col.replace('stress_','').replace('_abs','').upper()} ---")
     print(stress_peak.groupby("tier")[colname].sum())
 
+# Also report baseline_pct_above_threshold per pair for reference
+if "baseline_pct_above_threshold" in stress_peak.columns:
+    print("\nSample of baseline_pct_above_threshold (by tier):")
+    tiers = stress_peak["tier"].unique()
+    for tier in tiers:
+        sample = stress_peak.loc[stress_peak["tier"] == tier, 
+                                 ["pair_label", "baseline_pct_above_threshold"]].head(7)
+        print(f"\nTier: {tier}")
+        print(sample.reset_index(drop=True))
+
 # %% [markdown]
 # ## 5. Visualization: Peak Price Impact by Pair (Stress Window)
 #
@@ -901,19 +913,22 @@ for stress_col, _ in percentile_cols:
 # Dashed line at 25% = current production warning threshold.
 
 # %%
-TIER_ORDER  = ["High", "Medium", "Low"]
-TIER_COLORS = {"High": "#d62728", "Medium": "#ff7f0e", "Low": "#1f77b4"}
+high_df.columns
 
+# %%
 high_df = stress_peak[stress_peak["tier"] == "High"].copy()
-
-fig, ax = plt.subplots(figsize=(11, max(5, len(high_df) * 0.45)), constrained_layout=True)
 
 sorted_df = high_df.sort_values("stress_peak_abs", ascending=True)
 colors    = [TIER_COLORS["High"]] * len(sorted_df)
 
+TIER_ORDER  = ["High", "Medium", "Low"]
+TIER_COLORS = {"High": "#d62728", "Medium": "#ff7f0e", "Low": "#1f77b4"}
+
+fig, ax = plt.subplots(figsize=(7, max(5, len(high_df) * 0.45)), constrained_layout=True, dpi=180)
+
 bars = ax.barh(
     sorted_df["pair_label"],
-    sorted_df["stress_peak_abs"] * 100,   # convert to %
+    sorted_df["stress_pct_above_threshold"] * 100,   # convert to %
     color=colors,
     edgecolor="white",
     height=0.6,
@@ -924,37 +939,31 @@ for bar, (_, row) in zip(bars, sorted_df.iterrows()):
     ax.text(
         bar.get_width() + 0.3,
         bar.get_y() + bar.get_height() / 2,
-        f"{row['stress_peak_abs']:.1%}  ({row.get('stress_peak_date', '')})",
+        f"Total Quotes: {row['stress_total_quotes']}",
         va="center", ha="left", fontsize=8, color="#333333",
     )
 
-# Baseline quantile overlays - now labeled by the new baseline window per @analysis.ipynb (131-132)
-baseline_marker_specs = [
-    # (column name, display label, color, zorder)
-    ("baseline_p70_abs", "Dec 8, 2025 - Jan 11, 2026 p70", "#6b6ecf", 3),
-    ("baseline_p80_abs", "Dec 8, 2025 - Jan 11, 2026 p80", "#9c9ede", 4),
-    ("baseline_p90_abs", "Dec 8, 2025 - Jan 11, 2026 p90", "#636363", 5),
-    ("baseline_p95_abs", "Dec 8, 2025 - Jan 11, 2026 p95", "#252525", 6),
-    ("baseline_p99_abs", "Dec 8, 2025 - Jan 11, 2026 p99", "black", 7),
-]
+# # Baseline quantile overlays - now labeled by the new baseline window per @analysis.ipynb (131-132)
+# baseline_marker_specs = [
+#     # (column name, display label, color, zorder)
+#     ("baseline_p70_abs", "Dec 8, 2025 - Jan 11, 2026 p70", "#6b6ecf", 3),
+#     ("baseline_p80_abs", "Dec 8, 2025 - Jan 11, 2026 p80", "#9c9ede", 4),
+#     ("baseline_p90_abs", "Dec 8, 2025 - Jan 11, 2026 p90", "#636363", 5),
+#     ("baseline_p95_abs", "Dec 8, 2025 - Jan 11, 2026 p95", "#252525", 6),
+#     ("baseline_p99_abs", "Dec 8, 2025 - Jan 11, 2026 p99", "black", 7),
+# ]
 
-for col, label, c, z in baseline_marker_specs:
-    if col in sorted_df.columns:
-        ax.scatter(
-            sorted_df[col] * 100,
-            sorted_df["pair_label"],
-            color=c, marker="|", s=80, linewidths=2,
-            zorder=z, label=label,
-        )
+# for col, label, c, z in baseline_marker_specs:
+#     if col in sorted_df.columns:
+#         ax.scatter(
+#             sorted_df[col] * 100,
+#             sorted_df["pair_label"],
+#             color=c, marker="|", s=80, linewidths=2,
+#             zorder=z, label=label,
+#         )
 
-# Current 25% threshold
-ax.axvline(
-    0.25 * 100,
-    color="#2ca02c", linestyle="--", linewidth=1.5,
-    label=f"Current threshold (25%)",
-)
 
-ax.set_xlabel("Peak ABS Price Impact (%)")
+ax.set_xlabel("Percent of Quotes Above 25% Price Impact Threshold")
 ax.set_title(
     f"High-Priority Pairs — Peak Price Impact\n"
     f"Stress window: {STRESS_START} → {STRESS_END}  |  Baseline: Dec 8, 2025 – Jan 11, 2026",
@@ -965,6 +974,52 @@ ax.spines[["top", "right"]].set_visible(False)
 ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda x, _: f"{x:.0f}%"))
 
 plt.savefig("volatility_high_tier_stress.png", dpi=150, bbox_inches="tight")
+plt.show()
+print("Saved: volatility_high_tier_stress.png")
+
+# %%
+high_df.columns
+
+# %%
+TIER_ORDER  = ["High", "Medium", "Low"]
+TIER_COLORS = {"High": "#d62728", "Medium": "#ff7f0e", "Low": "#1f77b4"}
+
+high_df = stress_peak[stress_peak["tier"] == "High"].copy()
+
+fig, ax = plt.subplots(figsize=(7, max(5, len(high_df) * 0.45)), constrained_layout=True, dpi=180)
+
+sorted_df = high_df.sort_values("stress_peak_abs", ascending=True)
+colors    = [TIER_COLORS["High"]] * len(sorted_df)
+
+bars = ax.barh(
+    sorted_df["pair_label"],
+    sorted_df["baseline_p80_abs"] * 100,   # convert to %
+    color=colors,
+    edgecolor="white",
+    height=0.6,
+)
+
+# Annotate with the peak date
+for bar, (_, row) in zip(bars, sorted_df.iterrows()):
+    ax.text(
+        bar.get_width() + 0.3,
+        bar.get_y() + bar.get_height() / 2,
+        f"Total Quotes: {row['stress_total_quotes']}",
+        va="center", ha="left", fontsize=8, color="#333333",
+    )
+
+
+ax.set_xlabel("Percent of Quotes Above 25% Price Impact Threshold")
+ax.set_title(
+    f"High-Priority Pairs — Peak Price Impact\n"
+    f"Stress window: {STRESS_START} → {STRESS_END}  |  Baseline: Dec 8, 2025 – Jan 11, 2026",
+    fontsize=12, fontweight="bold",
+)
+ax.legend(loc="lower right", fontsize=9)
+ax.spines[["top", "right"]].set_visible(False)
+ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda x, _: f"{x:.0f}%"))
+
+# plt.savefig("volatility_high_tier_stress.png", dpi=150, bbox_inches="tight")
 plt.show()
 print("Saved: volatility_high_tier_stress.png")
 
@@ -993,4 +1048,6 @@ summary_cols_available = [col for col in summary_cols if col in stress_peak.colu
     stress_peak[summary_cols_available]
     .sort_values(["tier", "stress_peak_abs"], ascending=[True, False])
     .reset_index(drop=True)
-)
+).to_csv("stress_peak_summary.csv")
+
+
