@@ -1,246 +1,171 @@
-pair_id,tier,base_asset_symbol,counter_asset_symbol,counter_asset_name,coingecko_id,top50_overall_rank,notes
-1,High,ETH,XRP,XRP,ripple,4,
-2,High,ETH,BNB,BNB,binancecoin,5,
-3,High,ETH,DOGE,Dogecoin,dogecoin,10,
-4,High,ETH,WBT,WhiteBIT Coin,whitebit,11,exchange_token
-5,High,ETH,ADA,Cardano,cardano,13,
-6,High,ETH,HYPE,Hyperliquid,hyperliquid,14,
-7,High,ETH,BCH,Bitcoin Cash,bitcoin-cash,15,
-8,High,ETH,LEO,LEO Token,leo-token,16,exchange_token
-9,High,ETH,LINK,Chainlink,chainlink,17,
-10,High,ETH,XMR,Monero,monero,18,privacy_coin
-11,High,ETH,XLM,Stellar,stellar,20,
-12,Medium,ETH,LTC,Litecoin,litecoin,24,
-13,Medium,ETH,RAIN,Rain,rain,25,new_uncertain
-14,Medium,ETH,AVAX,Avalanche,avalanche-2,26,
-15,Medium,ETH,HBAR,Hedera,hedera-hashgraph,28,
-16,Medium,ETH,ZEC,Zcash,zcash,29,privacy_coin
-17,Medium,ETH,SUI,Sui,sui,30,
-18,Medium,ETH,SHIB,Shiba Inu,shiba-inu,31,
-19,Medium,ETH,CRO,Cronos,crypto-com-chain,32,exchange_token
-20,Medium,ETH,TON,Toncoin,the-open-network,33,
-21,Medium,ETH,M,MemeCore,memecore,34,new_uncertain
-22,Medium,ETH,TAO,Bittensor,bittensor,35,
-23,Low,ETH,XAUT,Tether Gold,tether-gold,36,commodity_backed
-24,Low,ETH,DOT,Polkadot,polkadot,37,
-25,Low,ETH,WLFI,World Liberty Financial,world-liberty-financial,38,governance_token
-26,Low,ETH,MNT,Mantle,mantle,39,
-27,Low,ETH,PAXG,PAX Gold,pax-gold,41,commodity_backed
-28,Low,ETH,UNI,Uniswap,uniswap,42,
-29,Low,ETH,OKB,OKB,okb,44,exchange_token
-30,Low,ETH,NEAR,NEAR Protocol,near,48,
-31,Low,ETH,AAVE,Aave,aave,49,
-32,Low,ETH,ASTER,Aster,aster-2,50,new_uncertain
-33,High,USDT,XRP,XRP,ripple,4,
-34,High,USDT,BNB,BNB,binancecoin,5,
-35,High,USDT,DOGE,Dogecoin,dogecoin,10,
-36,High,USDT,WBT,WhiteBIT Coin,whitebit,11,exchange_token
-37,High,USDT,ADA,Cardano,cardano,13,
-38,High,USDT,HYPE,Hyperliquid,hyperliquid,14,
-39,High,USDT,BCH,Bitcoin Cash,bitcoin-cash,15,
-40,High,USDT,LEO,LEO Token,leo-token,16,exchange_token
-41,High,USDT,LINK,Chainlink,chainlink,17,
-42,High,USDT,XMR,Monero,monero,18,privacy_coin
-43,High,USDT,XLM,Stellar,stellar,20,
-44,Medium,USDT,LTC,Litecoin,litecoin,24,
-45,Medium,USDT,RAIN,Rain,rain,25,new_uncertain
-46,Medium,USDT,AVAX,Avalanche,avalanche-2,26,
-47,Medium,USDT,HBAR,Hedera,hedera-hashgraph,28,
-48,Medium,USDT,ZEC,Zcash,zcash,29,privacy_coin
-49,Medium,USDT,SUI,Sui,sui,30,
-50,Medium,USDT,SHIB,Shiba Inu,shiba-inu,31,
-51,Medium,USDT,CRO,Cronos,crypto-com-chain,32,exchange_token
-52,Medium,USDT,TON,Toncoin,the-open-network,33,
-53,Medium,USDT,M,MemeCore,memecore,34,new_uncertain
-54,Medium,USDT,TAO,Bittensor,bittensor,35,
-55,Low,USDT,XAUT,Tether Gold,tether-gold,36,commodity_backed
-56,Low,USDT,DOT,Polkadot,polkadot,37,
-57,Low,USDT,WLFI,World Liberty Financial,world-liberty-financial,38,governance_token
-58,Low,USDT,MNT,Mantle,mantle,39,
-59,Low,USDT,PAXG,PAX Gold,pax-gold,41,commodity_backed
-60,Low,USDT,UNI,Uniswap,uniswap,42,
-61,Low,USDT,OKB,OKB,okb,44,exchange_token
-62,Low,USDT,NEAR,NEAR Protocol,near,48,
-63,Low,USDT,AAVE,Aave,aave,49,
-64,Low,USDT,ASTER,Aster,aster-2,50,new_uncertain
-65,High,USDC,XRP,XRP,ripple,4,
-66,High,USDC,BNB,BNB,binancecoin,5,
-67,High,USDC,DOGE,Dogecoin,dogecoin,10,
-68,High,USDC,WBT,WhiteBIT Coin,whitebit,11,exchange_token
-69,High,USDC,ADA,Cardano,cardano,13,
-70,High,USDC,HYPE,Hyperliquid,hyperliquid,14,
-71,High,USDC,BCH,Bitcoin Cash,bitcoin-cash,15,
-72,High,USDC,LEO,LEO Token,leo-token,16,exchange_token
-73,High,USDC,LINK,Chainlink,chainlink,17,
-74,High,USDC,XMR,Monero,monero,18,privacy_coin
-75,High,USDC,XLM,Stellar,stellar,20,
-76,Medium,USDC,LTC,Litecoin,litecoin,24,
-77,Medium,USDC,RAIN,Rain,rain,25,new_uncertain
-78,Medium,USDC,AVAX,Avalanche,avalanche-2,26,
-79,Medium,USDC,HBAR,Hedera,hedera-hashgraph,28,
-80,Medium,USDC,ZEC,Zcash,zcash,29,privacy_coin
-81,Medium,USDC,SUI,Sui,sui,30,
-82,Medium,USDC,SHIB,Shiba Inu,shiba-inu,31,
-83,Medium,USDC,CRO,Cronos,crypto-com-chain,32,exchange_token
-84,Medium,USDC,TON,Toncoin,the-open-network,33,
-85,Medium,USDC,M,MemeCore,memecore,34,new_uncertain
-86,Medium,USDC,TAO,Bittensor,bittensor,35,
-87,Low,USDC,XAUT,Tether Gold,tether-gold,36,commodity_backed
-88,Low,USDC,DOT,Polkadot,polkadot,37,
-89,Low,USDC,WLFI,World Liberty Financial,world-liberty-financial,38,governance_token
-90,Low,USDC,MNT,Mantle,mantle,39,
-91,Low,USDC,PAXG,PAX Gold,pax-gold,41,commodity_backed
-92,Low,USDC,UNI,Uniswap,uniswap,42,
-93,Low,USDC,OKB,OKB,okb,44,exchange_token
-94,Low,USDC,NEAR,NEAR Protocol,near,48,
-95,Low,USDC,AAVE,Aave,aave,49,
-96,Low,USDC,ASTER,Aster,aster-2,50,new_uncertain
-97,High,SOL,XRP,XRP,ripple,4,
-98,High,SOL,BNB,BNB,binancecoin,5,
-99,High,SOL,DOGE,Dogecoin,dogecoin,10,
-100,High,SOL,WBT,WhiteBIT Coin,whitebit,11,exchange_token
-101,High,SOL,ADA,Cardano,cardano,13,
-102,High,SOL,HYPE,Hyperliquid,hyperliquid,14,
-103,High,SOL,BCH,Bitcoin Cash,bitcoin-cash,15,
-104,High,SOL,LEO,LEO Token,leo-token,16,exchange_token
-105,High,SOL,LINK,Chainlink,chainlink,17,
-106,High,SOL,XMR,Monero,monero,18,privacy_coin
-107,High,SOL,XLM,Stellar,stellar,20,
-108,Medium,SOL,LTC,Litecoin,litecoin,24,
-109,Medium,SOL,RAIN,Rain,rain,25,new_uncertain
-110,Medium,SOL,AVAX,Avalanche,avalanche-2,26,
-111,Medium,SOL,HBAR,Hedera,hedera-hashgraph,28,
-112,Medium,SOL,ZEC,Zcash,zcash,29,privacy_coin
-113,Medium,SOL,SUI,Sui,sui,30,
-114,Medium,SOL,SHIB,Shiba Inu,shiba-inu,31,
-115,Medium,SOL,CRO,Cronos,crypto-com-chain,32,exchange_token
-116,Medium,SOL,TON,Toncoin,the-open-network,33,
-117,Medium,SOL,M,MemeCore,memecore,34,new_uncertain
-118,Medium,SOL,TAO,Bittensor,bittensor,35,
-119,Low,SOL,XAUT,Tether Gold,tether-gold,36,commodity_backed
-120,Low,SOL,DOT,Polkadot,polkadot,37,
-121,Low,SOL,WLFI,World Liberty Financial,world-liberty-financial,38,governance_token
-122,Low,SOL,MNT,Mantle,mantle,39,
-123,Low,SOL,PAXG,PAX Gold,pax-gold,41,commodity_backed
-124,Low,SOL,UNI,Uniswap,uniswap,42,
-125,Low,SOL,OKB,OKB,okb,44,exchange_token
-126,Low,SOL,NEAR,NEAR Protocol,near,48,
-127,Low,SOL,AAVE,Aave,aave,49,
-128,Low,SOL,ASTER,Aster,aster-2,50,new_uncertain
-129,High,BTC,XRP,XRP,ripple,4,
-130,High,BTC,BNB,BNB,binancecoin,5,
-131,High,BTC,DOGE,Dogecoin,dogecoin,10,
-132,High,BTC,WBT,WhiteBIT Coin,whitebit,11,exchange_token
-133,High,BTC,ADA,Cardano,cardano,13,
-134,High,BTC,HYPE,Hyperliquid,hyperliquid,14,
-135,High,BTC,BCH,Bitcoin Cash,bitcoin-cash,15,
-136,High,BTC,LEO,LEO Token,leo-token,16,exchange_token
-137,High,BTC,LINK,Chainlink,chainlink,17,
-138,High,BTC,XMR,Monero,monero,18,privacy_coin
-139,High,BTC,XLM,Stellar,stellar,20,
-140,Medium,BTC,LTC,Litecoin,litecoin,24,
-141,Medium,BTC,RAIN,Rain,rain,25,new_uncertain
-142,Medium,BTC,AVAX,Avalanche,avalanche-2,26,
-143,Medium,BTC,HBAR,Hedera,hedera-hashgraph,28,
-144,Medium,BTC,ZEC,Zcash,zcash,29,privacy_coin
-145,Medium,BTC,SUI,Sui,sui,30,
-146,Medium,BTC,SHIB,Shiba Inu,shiba-inu,31,
-147,Medium,BTC,CRO,Cronos,crypto-com-chain,32,exchange_token
-148,Medium,BTC,TON,Toncoin,the-open-network,33,
-149,Medium,BTC,M,MemeCore,memecore,34,new_uncertain
-150,Medium,BTC,TAO,Bittensor,bittensor,35,
-151,Low,BTC,XAUT,Tether Gold,tether-gold,36,commodity_backed
-152,Low,BTC,DOT,Polkadot,polkadot,37,
-153,Low,BTC,WLFI,World Liberty Financial,world-liberty-financial,38,governance_token
-154,Low,BTC,MNT,Mantle,mantle,39,
-155,Low,BTC,PAXG,PAX Gold,pax-gold,41,commodity_backed
-156,Low,BTC,UNI,Uniswap,uniswap,42,
-157,Low,BTC,OKB,OKB,okb,44,exchange_token
-158,Low,BTC,NEAR,NEAR Protocol,near,48,
-159,Low,BTC,AAVE,Aave,aave,49,
-160,Low,BTC,ASTER,Aster,aster-2,50,new_uncertain
-161,High,TRX,XRP,XRP,ripple,4,
-162,High,TRX,BNB,BNB,binancecoin,5,
-163,High,TRX,DOGE,Dogecoin,dogecoin,10,
-164,High,TRX,WBT,WhiteBIT Coin,whitebit,11,exchange_token
-165,High,TRX,ADA,Cardano,cardano,13,
-166,High,TRX,HYPE,Hyperliquid,hyperliquid,14,
-167,High,TRX,BCH,Bitcoin Cash,bitcoin-cash,15,
-168,High,TRX,LEO,LEO Token,leo-token,16,exchange_token
-169,High,TRX,LINK,Chainlink,chainlink,17,
-170,High,TRX,XMR,Monero,monero,18,privacy_coin
-171,High,TRX,XLM,Stellar,stellar,20,
-172,Medium,TRX,LTC,Litecoin,litecoin,24,
-173,Medium,TRX,RAIN,Rain,rain,25,new_uncertain
-174,Medium,TRX,AVAX,Avalanche,avalanche-2,26,
-175,Medium,TRX,HBAR,Hedera,hedera-hashgraph,28,
-176,Medium,TRX,ZEC,Zcash,zcash,29,privacy_coin
-177,Medium,TRX,SUI,Sui,sui,30,
-178,Medium,TRX,SHIB,Shiba Inu,shiba-inu,31,
-179,Medium,TRX,CRO,Cronos,crypto-com-chain,32,exchange_token
-180,Medium,TRX,TON,Toncoin,the-open-network,33,
-181,Medium,TRX,M,MemeCore,memecore,34,new_uncertain
-182,Medium,TRX,TAO,Bittensor,bittensor,35,
-183,Low,TRX,XAUT,Tether Gold,tether-gold,36,commodity_backed
-184,Low,TRX,DOT,Polkadot,polkadot,37,
-185,Low,TRX,WLFI,World Liberty Financial,world-liberty-financial,38,governance_token
-186,Low,TRX,MNT,Mantle,mantle,39,
-187,Low,TRX,PAXG,PAX Gold,pax-gold,41,commodity_backed
-188,Low,TRX,UNI,Uniswap,uniswap,42,
-189,Low,TRX,OKB,OKB,okb,44,exchange_token
-190,Low,TRX,NEAR,NEAR Protocol,near,48,
-191,Low,TRX,AAVE,Aave,aave,49,
-192,Low,TRX,ASTER,Aster,aster-2,50,new_uncertain
-193,High,DAI,XRP,XRP,ripple,4,
-194,High,DAI,BNB,BNB,binancecoin,5,
-195,High,DAI,DOGE,Dogecoin,dogecoin,10,
-196,High,DAI,WBT,WhiteBIT Coin,whitebit,11,exchange_token
-197,High,DAI,ADA,Cardano,cardano,13,
-198,High,DAI,HYPE,Hyperliquid,hyperliquid,14,
-199,High,DAI,BCH,Bitcoin Cash,bitcoin-cash,15,
-200,High,DAI,LEO,LEO Token,leo-token,16,exchange_token
-201,High,DAI,LINK,Chainlink,chainlink,17,
-202,High,DAI,XMR,Monero,monero,18,privacy_coin
-203,High,DAI,XLM,Stellar,stellar,20,
-204,Medium,DAI,LTC,Litecoin,litecoin,24,
-205,Medium,DAI,RAIN,Rain,rain,25,new_uncertain
-206,Medium,DAI,AVAX,Avalanche,avalanche-2,26,
-207,Medium,DAI,HBAR,Hedera,hedera-hashgraph,28,
-208,Medium,DAI,ZEC,Zcash,zcash,29,privacy_coin
-209,Medium,DAI,SUI,Sui,sui,30,
-210,Medium,DAI,SHIB,Shiba Inu,shiba-inu,31,
-211,Medium,DAI,CRO,Cronos,crypto-com-chain,32,exchange_token
-212,Medium,DAI,TON,Toncoin,the-open-network,33,
-213,Medium,DAI,M,MemeCore,memecore,34,new_uncertain
-214,Medium,DAI,TAO,Bittensor,bittensor,35,
-215,Low,DAI,XAUT,Tether Gold,tether-gold,36,commodity_backed
-216,Low,DAI,DOT,Polkadot,polkadot,37,
-217,Low,DAI,WLFI,World Liberty Financial,world-liberty-financial,38,governance_token
-218,Low,DAI,MNT,Mantle,mantle,39,
-219,Low,DAI,PAXG,PAX Gold,pax-gold,41,commodity_backed
-220,Low,DAI,UNI,Uniswap,uniswap,42,
-221,Low,DAI,OKB,OKB,okb,44,exchange_token
-222,Low,DAI,NEAR,NEAR Protocol,near,48,
-223,Low,DAI,AAVE,Aave,aave,49,
-224,Low,DAI,ASTER,Aster,aster-2,50,new_uncertain
-225,High,ETH,BTC,Bitcoin,bitcoin,1,base_to_base
-226,High,ETH,USDT,Tether,tether,3,base_to_base
-227,High,ETH,USDC,USDC,usd-coin,6,base_to_base
-228,High,ETH,SOL,Solana,solana,7,base_to_base
-229,High,ETH,TRX,TRON,tron,8,base_to_base
-230,High,ETH,DAI,Dai,dai,23,base_to_base
-231,High,USDT,BTC,Bitcoin,bitcoin,1,base_to_base
-232,High,USDT,USDC,USDC,usd-coin,6,base_to_base
-233,High,USDT,SOL,Solana,solana,7,base_to_base
-234,High,USDT,TRX,TRON,tron,8,base_to_base
-235,High,USDT,DAI,Dai,dai,23,base_to_base
-236,High,USDC,BTC,Bitcoin,bitcoin,1,base_to_base
-237,High,USDC,SOL,Solana,solana,7,base_to_base
-238,High,USDC,TRX,TRON,tron,8,base_to_base
-239,High,USDC,DAI,Dai,dai,23,base_to_base
-240,High,SOL,BTC,Bitcoin,bitcoin,1,base_to_base
-241,High,SOL,TRX,TRON,tron,8,base_to_base
-242,High,SOL,DAI,Dai,dai,23,base_to_base
-243,High,BTC,TRX,TRON,tron,8,base_to_base
-244,High,BTC,DAI,Dai,dai,23,base_to_base
-245,High,TRX,DAI,Dai,dai,23,base_to_base
+pair_id,tier,base_asset_symbol,counter_asset_symbol,counter_asset_name,coingecko_id,top50_overall_rank,leg2_market_cap_usd
+1,High,ETH,BTC,Bitcoin,bitcoin,1,1465885416480
+2,High,ETH,BNB,BNB,binancecoin,4,92279632728
+3,High,ETH,XRP,XRP,ripple,5,90266264574
+4,High,ETH,TRX,TRON,tron,8,28260496887
+5,High,ETH,DOGE,Dogecoin,dogecoin,10,15536083659
+6,High,ETH,WBT,WhiteBIT Coin,whitebit,11,12287443156
+7,High,ETH,ADA,Cardano,cardano,13,10653457154
+8,High,ETH,BCH,Bitcoin Cash,bitcoin-cash,14,9451305229
+9,High,ETH,HYPE,Hyperliquid,hyperliquid,15,9327897817
+10,Medium,ETH,LEO,LEO Token,leo-token,16,8283887405
+11,Medium,ETH,LINK,Chainlink,chainlink,17,6833111888
+12,Medium,ETH,XMR,Monero,monero,18,6710253607
+13,Medium,ETH,XLM,Stellar,stellar,20,5699988716
+14,Medium,ETH,CC,Canton,canton-network,21,5638586077
+15,Medium,ETH,AVAX,Avalanche,avalanche-2,23,4444827473
+16,Medium,ETH,LTC,Litecoin,litecoin,24,4425028423
+17,Medium,ETH,RAIN,Rain,rain,25,4307851179
+18,Medium,ETH,HBAR,Hedera,hedera-hashgraph,27,4257127091
+19,Medium,ETH,SUI,Sui,sui,28,4136228597
+20,Medium,ETH,ZEC,Zcash,zcash,30,3858734263
+21,Low,ETH,SHIB,Shiba Inu,shiba-inu,31,3719235664
+22,Low,ETH,TON,Toncoin,the-open-network,32,3252643583
+23,Low,ETH,CRO,Cronos,crypto-com-chain,33,3247004359
+24,Low,ETH,WLFI,World Liberty Financial,world-liberty-financial,34,2913793441
+25,Low,ETH,TAO,Bittensor,bittensor,36,2756584425
+26,Low,ETH,DOT,Polkadot,polkadot,37,2689294374
+27,Low,ETH,MNT,Mantle,mantle,38,2634834170
+28,Low,ETH,UNI,Uniswap,uniswap,39,2591548327
+29,Low,ETH,M,MemeCore,memecore,40,2571718612
+30,Low,ETH,OKB,OKB,okb,43,2057550394
+31,Low,ETH,PI,Pi Network,pi-network,45,1937573607
+32,Low,ETH,AAVE,Aave,aave,46,1811640933
+33,Low,ETH,ASTER,Aster,aster-2,47,1783196301
+34,Low,ETH,NEAR,NEAR Protocol,near,48,1781386249
+35,High,USDT,BTC,Bitcoin,bitcoin,1,1465885416480
+36,High,USDT,BNB,BNB,binancecoin,4,92279632728
+37,High,USDT,XRP,XRP,ripple,5,90266264574
+38,High,USDT,TRX,TRON,tron,8,28260496887
+39,High,USDT,DOGE,Dogecoin,dogecoin,10,15536083659
+40,High,USDT,WBT,WhiteBIT Coin,whitebit,11,12287443156
+41,High,USDT,ADA,Cardano,cardano,13,10653457154
+42,High,USDT,BCH,Bitcoin Cash,bitcoin-cash,14,9451305229
+43,High,USDT,HYPE,Hyperliquid,hyperliquid,15,9327897817
+44,Medium,USDT,LEO,LEO Token,leo-token,16,8283887405
+45,Medium,USDT,LINK,Chainlink,chainlink,17,6833111888
+46,Medium,USDT,XMR,Monero,monero,18,6710253607
+47,Medium,USDT,XLM,Stellar,stellar,20,5699988716
+48,Medium,USDT,CC,Canton,canton-network,21,5638586077
+49,Medium,USDT,AVAX,Avalanche,avalanche-2,23,4444827473
+50,Medium,USDT,LTC,Litecoin,litecoin,24,4425028423
+51,Medium,USDT,RAIN,Rain,rain,25,4307851179
+52,Medium,USDT,HBAR,Hedera,hedera-hashgraph,27,4257127091
+53,Medium,USDT,SUI,Sui,sui,28,4136228597
+54,Medium,USDT,ZEC,Zcash,zcash,30,3858734263
+55,Low,USDT,SHIB,Shiba Inu,shiba-inu,31,3719235664
+56,Low,USDT,TON,Toncoin,the-open-network,32,3252643583
+57,Low,USDT,CRO,Cronos,crypto-com-chain,33,3247004359
+58,Low,USDT,WLFI,World Liberty Financial,world-liberty-financial,34,2913793441
+59,Low,USDT,TAO,Bittensor,bittensor,36,2756584425
+60,Low,USDT,DOT,Polkadot,polkadot,37,2689294374
+61,Low,USDT,MNT,Mantle,mantle,38,2634834170
+62,Low,USDT,UNI,Uniswap,uniswap,39,2591548327
+63,Low,USDT,M,MemeCore,memecore,40,2571718612
+64,Low,USDT,OKB,OKB,okb,43,2057550394
+65,Low,USDT,PI,Pi Network,pi-network,45,1937573607
+66,Low,USDT,AAVE,Aave,aave,46,1811640933
+67,Low,USDT,ASTER,Aster,aster-2,47,1783196301
+68,Low,USDT,NEAR,NEAR Protocol,near,48,1781386249
+69,High,USDC,BTC,Bitcoin,bitcoin,1,1465885416480
+70,High,USDC,BNB,BNB,binancecoin,4,92279632728
+71,High,USDC,XRP,XRP,ripple,5,90266264574
+72,High,USDC,TRX,TRON,tron,8,28260496887
+73,High,USDC,DOGE,Dogecoin,dogecoin,10,15536083659
+74,High,USDC,WBT,WhiteBIT Coin,whitebit,11,12287443156
+75,High,USDC,ADA,Cardano,cardano,13,10653457154
+76,High,USDC,BCH,Bitcoin Cash,bitcoin-cash,14,9451305229
+77,High,USDC,HYPE,Hyperliquid,hyperliquid,15,9327897817
+78,Medium,USDC,LEO,LEO Token,leo-token,16,8283887405
+79,Medium,USDC,LINK,Chainlink,chainlink,17,6833111888
+80,Medium,USDC,XMR,Monero,monero,18,6710253607
+81,Medium,USDC,XLM,Stellar,stellar,20,5699988716
+82,Medium,USDC,CC,Canton,canton-network,21,5638586077
+83,Medium,USDC,AVAX,Avalanche,avalanche-2,23,4444827473
+84,Medium,USDC,LTC,Litecoin,litecoin,24,4425028423
+85,Medium,USDC,RAIN,Rain,rain,25,4307851179
+86,Medium,USDC,HBAR,Hedera,hedera-hashgraph,27,4257127091
+87,Medium,USDC,SUI,Sui,sui,28,4136228597
+88,Medium,USDC,ZEC,Zcash,zcash,30,3858734263
+89,Low,USDC,SHIB,Shiba Inu,shiba-inu,31,3719235664
+90,Low,USDC,TON,Toncoin,the-open-network,32,3252643583
+91,Low,USDC,CRO,Cronos,crypto-com-chain,33,3247004359
+92,Low,USDC,WLFI,World Liberty Financial,world-liberty-financial,34,2913793441
+93,Low,USDC,TAO,Bittensor,bittensor,36,2756584425
+94,Low,USDC,DOT,Polkadot,polkadot,37,2689294374
+95,Low,USDC,MNT,Mantle,mantle,38,2634834170
+96,Low,USDC,UNI,Uniswap,uniswap,39,2591548327
+97,Low,USDC,M,MemeCore,memecore,40,2571718612
+98,Low,USDC,OKB,OKB,okb,43,2057550394
+99,Low,USDC,PI,Pi Network,pi-network,45,1937573607
+100,Low,USDC,AAVE,Aave,aave,46,1811640933
+101,Low,USDC,ASTER,Aster,aster-2,47,1783196301
+102,Low,USDC,NEAR,NEAR Protocol,near,48,1781386249
+103,High,SOL,BTC,Bitcoin,bitcoin,1,1465885416480
+104,High,SOL,BNB,BNB,binancecoin,4,92279632728
+105,High,SOL,XRP,XRP,ripple,5,90266264574
+106,High,SOL,TRX,TRON,tron,8,28260496887
+107,High,SOL,DOGE,Dogecoin,dogecoin,10,15536083659
+108,High,SOL,WBT,WhiteBIT Coin,whitebit,11,12287443156
+109,High,SOL,ADA,Cardano,cardano,13,10653457154
+110,High,SOL,BCH,Bitcoin Cash,bitcoin-cash,14,9451305229
+111,High,SOL,HYPE,Hyperliquid,hyperliquid,15,9327897817
+112,Medium,SOL,LEO,LEO Token,leo-token,16,8283887405
+113,Medium,SOL,LINK,Chainlink,chainlink,17,6833111888
+114,Medium,SOL,XMR,Monero,monero,18,6710253607
+115,Medium,SOL,XLM,Stellar,stellar,20,5699988716
+116,Medium,SOL,CC,Canton,canton-network,21,5638586077
+117,Medium,SOL,AVAX,Avalanche,avalanche-2,23,4444827473
+118,Medium,SOL,LTC,Litecoin,litecoin,24,4425028423
+119,Medium,SOL,RAIN,Rain,rain,25,4307851179
+120,Medium,SOL,HBAR,Hedera,hedera-hashgraph,27,4257127091
+121,Medium,SOL,SUI,Sui,sui,28,4136228597
+122,Medium,SOL,ZEC,Zcash,zcash,30,3858734263
+123,Low,SOL,SHIB,Shiba Inu,shiba-inu,31,3719235664
+124,Low,SOL,TON,Toncoin,the-open-network,32,3252643583
+125,Low,SOL,CRO,Cronos,crypto-com-chain,33,3247004359
+126,Low,SOL,WLFI,World Liberty Financial,world-liberty-financial,34,2913793441
+127,Low,SOL,TAO,Bittensor,bittensor,36,2756584425
+128,Low,SOL,DOT,Polkadot,polkadot,37,2689294374
+129,Low,SOL,MNT,Mantle,mantle,38,2634834170
+130,Low,SOL,UNI,Uniswap,uniswap,39,2591548327
+131,Low,SOL,M,MemeCore,memecore,40,2571718612
+132,Low,SOL,OKB,OKB,okb,43,2057550394
+133,Low,SOL,PI,Pi Network,pi-network,45,1937573607
+134,Low,SOL,AAVE,Aave,aave,46,1811640933
+135,Low,SOL,ASTER,Aster,aster-2,47,1783196301
+136,Low,SOL,NEAR,NEAR Protocol,near,48,1781386249
+137,High,DAI,BTC,Bitcoin,bitcoin,1,1465885416480
+138,High,DAI,BNB,BNB,binancecoin,4,92279632728
+139,High,DAI,XRP,XRP,ripple,5,90266264574
+140,High,DAI,TRX,TRON,tron,8,28260496887
+141,High,DAI,DOGE,Dogecoin,dogecoin,10,15536083659
+142,High,DAI,WBT,WhiteBIT Coin,whitebit,11,12287443156
+143,High,DAI,ADA,Cardano,cardano,13,10653457154
+144,High,DAI,BCH,Bitcoin Cash,bitcoin-cash,14,9451305229
+145,High,DAI,HYPE,Hyperliquid,hyperliquid,15,9327897817
+146,Medium,DAI,LEO,LEO Token,leo-token,16,8283887405
+147,Medium,DAI,LINK,Chainlink,chainlink,17,6833111888
+148,Medium,DAI,XMR,Monero,monero,18,6710253607
+149,Medium,DAI,XLM,Stellar,stellar,20,5699988716
+150,Medium,DAI,CC,Canton,canton-network,21,5638586077
+151,Medium,DAI,AVAX,Avalanche,avalanche-2,23,4444827473
+152,Medium,DAI,LTC,Litecoin,litecoin,24,4425028423
+153,Medium,DAI,RAIN,Rain,rain,25,4307851179
+154,Medium,DAI,HBAR,Hedera,hedera-hashgraph,27,4257127091
+155,Medium,DAI,SUI,Sui,sui,28,4136228597
+156,Medium,DAI,ZEC,Zcash,zcash,30,3858734263
+157,Low,DAI,SHIB,Shiba Inu,shiba-inu,31,3719235664
+158,Low,DAI,TON,Toncoin,the-open-network,32,3252643583
+159,Low,DAI,CRO,Cronos,crypto-com-chain,33,3247004359
+160,Low,DAI,WLFI,World Liberty Financial,world-liberty-financial,34,2913793441
+161,Low,DAI,TAO,Bittensor,bittensor,36,2756584425
+162,Low,DAI,DOT,Polkadot,polkadot,37,2689294374
+163,Low,DAI,MNT,Mantle,mantle,38,2634834170
+164,Low,DAI,UNI,Uniswap,uniswap,39,2591548327
+165,Low,DAI,M,MemeCore,memecore,40,2571718612
+166,Low,DAI,OKB,OKB,okb,43,2057550394
+167,Low,DAI,PI,Pi Network,pi-network,45,1937573607
+168,Low,DAI,AAVE,Aave,aave,46,1811640933
+169,Low,DAI,ASTER,Aster,aster-2,47,1783196301
+170,Low,DAI,NEAR,NEAR Protocol,near,48,1781386249
