@@ -1051,3 +1051,207 @@ summary_cols_available = [col for col in summary_cols if col in stress_peak.colu
 ).to_csv("stress_peak_summary.csv")
 
 
+# %% [markdown]
+# ## 7. Charts: Stress vs Baseline Price Impact — Tier Comparison
+#
+# Four visualizations answering:
+# **"What price impact is observed during high-stress periods, how does it compare
+# to baseline, and how does this differ between High, Medium, and Low tier tokens?"**
+#
+# Can be re-run independently as long as the four CSVs from sections 3–6 exist.
+
+# %%
+import matplotlib.patches as mpatches
+import matplotlib.dates as mdates
+
+# Load from pre-saved CSVs
+_sp = pd.read_csv("stress_peak_summary.csv", index_col=0)
+_ds = pd.read_csv("daily_stress_data.csv",   index_col=0)
+
+TIER_ORDER  = ["High", "Medium", "Low"]
+TIER_COLORS = {"High": "#d62728", "Medium": "#ff7f0e", "Low": "#1f77b4"}
+THRESHOLD   = 0.25
+
+for _col in _sp.columns:
+    if _col not in {"tier", "pair_label", "base_asset", "counter_asset", "stress_peak_date"}:
+        _sp[_col] = pd.to_numeric(_sp[_col], errors="coerce")
+
+_ds["date"] = pd.to_datetime(_ds["date"])
+for _col in ["p99_abs_price_impact", "peak_abs_price_impact"]:
+    _ds[_col] = pd.to_numeric(_ds[_col], errors="coerce")
+
+# %% [markdown]
+# ### Chart 1: Distribution of stress peak vs baseline P99, by tier
+#
+# Each box summarises the spread of price impact values across whitelisted pairs.
+# Solid fill = stress peak during Feb 3–7; hatched = baseline P99 (Dec 8 – Jan 11).
+# Whiskers cover the 10th–90th percentile; dots are outlier pairs.
+
+# %%
+fig, ax = plt.subplots(figsize=(10, 6), dpi=150, constrained_layout=True)
+
+positions_stress   = [1, 4, 7]
+positions_baseline = [2, 5, 8]
+
+def _box(ax, vals, pos, facecolor, alpha, hatch="", median_color="white"):
+    ax.boxplot(
+        vals, positions=[pos], widths=0.7,
+        patch_artist=True, notch=False, whis=(10, 90),
+        boxprops    =dict(facecolor=facecolor, alpha=alpha, hatch=hatch),
+        medianprops =dict(color=median_color, linewidth=2.5),
+        whiskerprops=dict(color=facecolor, linewidth=1.5),
+        capprops    =dict(color=facecolor, linewidth=1.5),
+        flierprops  =dict(marker=".", color=facecolor, alpha=0.6, markersize=5),
+    )
+
+for i, tier in enumerate(TIER_ORDER):
+    td    = _sp[_sp["tier"] == tier]
+    color = TIER_COLORS[tier]
+    s_vals = td["stress_peak_abs"].dropna() * 100
+    b_vals = td["baseline_p99_abs"].dropna() * 100
+    _box(ax, s_vals, positions_stress[i],   color, 0.85)
+    _box(ax, b_vals, positions_baseline[i], color, 0.35, hatch="//", median_color=color)
+
+ax.axhline(THRESHOLD * 100, color="black", linestyle="--", linewidth=1.5)
+tick_centers = [(a + b) / 2 for a, b in zip(positions_stress, positions_baseline)]
+ax.set_xticks(tick_centers)
+ax.set_xticklabels(TIER_ORDER, fontsize=12, fontweight="bold")
+ax.set_ylabel("ABS Price Impact (%)")
+ax.set_title(
+    "Price Impact Distribution: Stress Peak vs Baseline P99 — By Tier\n"
+    "Stress: Feb 3–7, 2026  |  Baseline: Dec 8, 2025 – Jan 11, 2026\n"
+    "Box = IQR  |  Whiskers = 10th–90th pct  |  Dots = outlier pairs",
+    fontweight="bold", fontsize=11,
+)
+ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda y, _: f"{y:.0f}%"))
+ax.spines[["top", "right"]].set_visible(False)
+stress_patch   = mpatches.Patch(color="gray", alpha=0.8,  label="Stress peak (Feb 3–7)")
+baseline_patch = mpatches.Patch(color="gray", alpha=0.35, hatch="//", label="Baseline P99 (Dec 8 – Jan 11)")
+thresh_line    = plt.Line2D([0], [0], color="black", linestyle="--", label="25% current threshold")
+ax.legend(handles=[stress_patch, baseline_patch, thresh_line], fontsize=9, loc="upper right")
+plt.savefig("chart1_tier_stress_vs_baseline_dist.png", dpi=150, bbox_inches="tight")
+plt.show()
+
+# %% [markdown]
+# ### Chart 2: Per-pair peak stress price impact, all tiers
+#
+# Horizontal bars sorted by tier then by peak impact ascending (worst at top per tier).
+# Black tick marks show the baseline P99 for that pair (where available).
+# Dashed line = current 25% production threshold.
+
+# %%
+_tier_rank = {t: i for i, t in enumerate(TIER_ORDER)}
+_plot = (
+    _sp
+    .assign(_rank=_sp["tier"].map(_tier_rank))
+    .sort_values(["_rank", "stress_peak_abs"], ascending=[True, True])
+    .reset_index(drop=True)
+)
+_plot["y_label"] = "[" + _plot["tier"].str[0] + "] " + _plot["pair_label"]
+
+fig, ax = plt.subplots(
+    figsize=(9, max(8, len(_plot) * 0.32)), dpi=150, constrained_layout=True
+)
+ax.barh(
+    _plot["y_label"], _plot["stress_peak_abs"] * 100,
+    color=[TIER_COLORS[t] for t in _plot["tier"]], alpha=0.82, height=0.72,
+)
+_has_bl = _plot["baseline_p99_abs"].notna()
+ax.scatter(
+    _plot.loc[_has_bl, "baseline_p99_abs"] * 100,
+    _plot.loc[_has_bl, "y_label"],
+    marker="|", s=120, linewidths=2.5, color="black", zorder=5,
+)
+ax.axvline(THRESHOLD * 100, color="black", linestyle="--", linewidth=1.5)
+ax.set_xlabel("ABS Price Impact (%)")
+ax.set_title(
+    "Per-Pair Peak Price Impact During Stress Window  [H=High  M=Medium  L=Low]\n"
+    "Feb 3–7, 2026  |  Baseline P99 shown as  |",
+    fontweight="bold", fontsize=11,
+)
+ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda x, _: f"{x:.0f}%"))
+ax.spines[["top", "right"]].set_visible(False)
+tier_patches = [mpatches.Patch(color=TIER_COLORS[t], alpha=0.82, label=t) for t in TIER_ORDER]
+bl_marker    = plt.Line2D([0], [0], color="black", marker="|", linestyle="none",
+                           markersize=10, markeredgewidth=2.5, label="Baseline P99")
+thr_line     = plt.Line2D([0], [0], color="black", linestyle="--", label="25% threshold")
+ax.legend(handles=tier_patches + [bl_marker, thr_line], fontsize=8, loc="lower right")
+plt.savefig("chart2_per_pair_stress.png", dpi=150, bbox_inches="tight")
+plt.show()
+
+# %% [markdown]
+# ### Chart 3: Stress multiplier by tier
+#
+# `stress_multiplier = stress_peak / baseline_P99`.
+# Values > 1× mean the stress peak exceeded the 99th-percentile of normal activity.
+# Log scale used because the range spans several orders of magnitude.
+# Strip shows individual pairs; shaded bar = IQR; horizontal line = median.
+
+# %%
+_mult = _sp[_sp["stress_multiplier"].notna() & (_sp["stress_multiplier"] > 0)].copy()
+
+fig, ax = plt.subplots(figsize=(8, 5), dpi=150, constrained_layout=True)
+rng = np.random.default_rng(42)
+
+for i, tier in enumerate(TIER_ORDER):
+    td    = _mult[_mult["tier"] == tier]["stress_multiplier"]
+    color = TIER_COLORS[tier]
+    if len(td) < 2:
+        continue
+    q25, med, q75 = np.percentile(td, [25, 50, 75])
+    ax.fill_betweenx([q25, q75], i - 0.3, i + 0.3, color=color, alpha=0.25, zorder=1)
+    ax.hlines(med, i - 0.3, i + 0.3, color=color, linewidth=2.5, zorder=2)
+    jitter = rng.uniform(-0.22, 0.22, len(td))
+    ax.scatter(np.full(len(td), i) + jitter, td,
+               color=color, alpha=0.75, s=35, zorder=3, edgecolors="none")
+
+ax.axhline(1.0, color="black", linestyle="--", linewidth=1.5, label="1× (stress = baseline P99)")
+ax.set_yscale("log")
+ax.set_xticks(range(len(TIER_ORDER)))
+ax.set_xticklabels(TIER_ORDER, fontsize=12, fontweight="bold")
+ax.set_ylabel("Stress multiplier  (log scale)")
+ax.set_title(
+    "Stress Multiplier by Tier: stress peak ÷ baseline P99\n"
+    "Stress: Feb 3–7, 2026  |  Baseline: Dec 8, 2025 – Jan 11, 2026",
+    fontweight="bold", fontsize=11,
+)
+ax.spines[["top", "right"]].set_visible(False)
+ax.legend(fontsize=9)
+plt.savefig("chart3_stress_multiplier_by_tier.png", dpi=150, bbox_inches="tight")
+plt.show()
+
+# %% [markdown]
+# ### Chart 4: Daily evolution of median P99 price impact, by tier
+#
+# Shows how the stress built up and dissipated across the Feb 3–7 window.
+# Each point is the median P99 across all whitelisted pairs in that tier for that day.
+
+# %%
+_daily_med = (
+    _ds
+    .groupby(["date", "tier"])["p99_abs_price_impact"]
+    .median()
+    .reset_index()
+)
+
+fig, ax = plt.subplots(figsize=(9, 5), dpi=150, constrained_layout=True)
+
+for tier in TIER_ORDER:
+    td = _daily_med[_daily_med["tier"] == tier].sort_values("date")
+    ax.plot(
+        td["date"], td["p99_abs_price_impact"] * 100,
+        marker="o", color=TIER_COLORS[tier], label=tier, linewidth=2.2, markersize=7,
+    )
+
+ax.axhline(THRESHOLD * 100, color="black", linestyle="--", linewidth=1.5, label="25% threshold")
+ax.set_ylabel("Median P99 ABS Price Impact across pairs (%)")
+ax.set_title(
+    "Daily Median P99 Price Impact by Tier — Stress Window Feb 3–7, 2026",
+    fontweight="bold", fontsize=11,
+)
+ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda y, _: f"{y:.0f}%"))
+ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %d"))
+ax.spines[["top", "right"]].set_visible(False)
+ax.legend(fontsize=9)
+plt.savefig("chart4_daily_tier_evolution.png", dpi=150, bbox_inches="tight")
+plt.show()
