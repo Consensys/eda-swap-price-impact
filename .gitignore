@@ -9,3 +9,4 @@ wheels/
 # Virtual environments
 .venv
 *.ipynb
+slip44.txt
