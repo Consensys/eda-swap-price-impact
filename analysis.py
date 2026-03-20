@@ -133,7 +133,39 @@ print(slip44_coverage[["slip44_token_id", "matching_strategy"]].to_string())
 quotes_table
 
 # %%
-# %%bigquery stress_df --params {"query_start": "2025-10-07", "query_end": "2025-10-14", "current_threshold": "0.25"}
+# %%bigquery test_df --params {"query_start": "2025-10-07", "query_end": "2025-10-14", "current_threshold": "0.25"}
+SELECT
+    DATE(timestamp)                                                             AS date,
+    SPLIT(token_address_source, '/')[OFFSET(0)]                                 AS address_token_chain_source,
+    SPLIT(token_address_source, '/')[OFFSET(1)]                                 AS address_token_id_source,
+    SPLIT(token_address_destination, '/')[OFFSET(0)]                            AS address_token_chain_destination,
+    SPLIT(token_address_destination, '/')[OFFSET(1)]                            AS address_token_id_destination,
+    COUNT(*)                                                                    AS quote_count,
+    MAX(price_impact)                                                           AS max_price_impact,
+    MIN(price_impact)                                                           AS min_price_impact,
+    MAX(ABS(price_impact))                                                      AS peak_abs_price_impact,
+    AVG(ABS(price_impact))                                                      AS avg_abs_price_impact,
+    APPROX_QUANTILES(ABS(price_impact), 100)[SAFE_OFFSET(95)]                   AS p95_abs_price_impact,
+    APPROX_QUANTILES(ABS(price_impact), 100)[SAFE_OFFSET(99)]                   AS p99_abs_price_impact,
+    COUNTIF(ABS(price_impact) > CAST(@current_threshold AS FLOAT64))            AS quotes_above_current_threshold,
+    SAFE_DIVIDE(
+        COUNTIF(ABS(price_impact) > CAST(@current_threshold AS FLOAT64)), COUNT(*)
+    )                                                                           AS pct_above_current_threshold
+FROM `dataorg-prod.raw_segment_metamask_mobile.unified_swap_bridge_quotes_received`
+WHERE DATE(timestamp) BETWEEN @query_start AND @query_end
+    AND price_impact IS NOT NULL
+GROUP BY
+    date,
+    address_token_chain_source,
+    address_token_id_source,
+    address_token_chain_destination,
+    address_token_id_destination
+
+# %%
+test_df
+
+# %%
+# %%bigquery stress_df --params {"query_start": "2026-02-03", "query_end": "2025-02-07", "current_threshold": "0.25"}
 -- ######################## UDFs ########################
 -- #### - hexToTron                                  ####
 -- #### - solanaBase58ToHex                          ####
@@ -236,118 +268,124 @@ AS r"""
 """;
 
 -- ######################## QUERY ####################
+-- ######################## QUERY ####################
+-- ######################## QUERY ####################
+-- ######################## QUERY ####################
+-- ######################## QUERY ####################
+
 WITH quote_stats AS (
-    SELECT
-      DATE(timestamp)                                                 AS date,
-      SPLIT(token_address_source, '/')[OFFSET(0)]                     AS address_token_chain_source,
-      SPLIT(token_address_source, '/')[OFFSET(1)]                     AS address_token_id_source,
-      SPLIT(token_address_destination, '/')[OFFSET(0)]                AS address_token_chain_destination,
-      SPLIT(token_address_destination, '/')[OFFSET(1)]                AS address_token_id_destination,
-      COUNT(*)                                                        AS quote_count,
-      MAX(price_impact)                                               AS max_price_impact,
-      MIN(price_impact)                                               AS min_price_impact,
-      MAX(ABS(price_impact))                                          AS peak_abs_price_impact,
-      AVG(ABS(price_impact))                                          AS avg_abs_price_impact,
-      APPROX_QUANTILES(ABS(price_impact), 100)[SAFE_OFFSET(95)]       AS p95_abs_price_impact,
-      APPROX_QUANTILES(ABS(price_impact), 100)[SAFE_OFFSET(99)]       AS p99_abs_price_impact,
-      COUNTIF(ABS(price_impact) > CAST(@current_threshold AS FLOAT64))  AS quotes_above_current_threshold,
-      SAFE_DIVIDE(
-        COUNTIF(ABS(price_impact) > CAST(@current_threshold AS FLOAT64)), COUNT(*)
-      )                                                               AS pct_above_current_threshold
-    FROM `dataorg-prod.raw_segment_metamask_mobile.unified_swap_bridge_quotes_received`
-    WHERE DATE(timestamp) BETWEEN @query_start AND @query_end
-      AND price_impact IS NOT NULL
-    GROUP BY 1, 2, 3, 4, 5
+SELECT
+  DATE(timestamp) AS date,
+  SPLIT(token_address_source, '/')[SAFE_OFFSET(0)] AS address_token_chain_source,
+  SPLIT(token_address_source, '/')[SAFE_OFFSET(1)] AS address_token_id_source,
+  SPLIT(token_address_destination, '/')[SAFE_OFFSET(0)] AS address_token_chain_destination,
+  SPLIT(token_address_destination, '/')[SAFE_OFFSET(1)] AS address_token_id_destination,
+  COUNT(*) AS quote_count,
+  MAX(price_impact) AS max_price_impact,
+  MIN(price_impact) AS min_price_impact,
+  MAX(ABS(price_impact)) AS peak_abs_price_impact,
+  AVG(ABS(price_impact)) AS avg_abs_price_impact,
+  APPROX_QUANTILES(ABS(price_impact), 100)[SAFE_OFFSET(95)] AS p95_abs_price_impact,
+  APPROX_QUANTILES(ABS(price_impact), 100)[SAFE_OFFSET(99)] AS p99_abs_price_impact,
+  COUNTIF(ABS(price_impact) > 0.25) AS quotes_above_current_threshold,
+  SAFE_DIVIDE(
+      COUNTIF(ABS(price_impact) > 0.25), COUNT(*)
+  ) AS pct_above_current_threshold
+FROM `dataorg-prod.raw_segment_metamask_mobile.unified_swap_bridge_quotes_received`
+WHERE DATE(timestamp) >= '2026-02-03' 
+    AND DATE(timestamp) <= '2026-02-07'
+    AND price_impact IS NOT NULL
+GROUP BY 1, 2, 3, 4, 5
 ),
 
 all_token_metadata AS (
-    SELECT LOWER(address) AS address, symbol, name, 'Linea'     AS local_network_name 
-      FROM dataorg-prod.core_data.core__blockchain__linea__fct_tokens
-    UNION ALL SELECT LOWER(address), symbol, name, 'Ethereum'   AS local_network_name 
-      FROM dataorg-prod.core_data.core__blockchain__ethereum__fct_tokens
-    UNION ALL SELECT LOWER(address), symbol, name, 'BNB Chain'  AS local_network_name
-      FROM dataorg-prod.core_data.core__blockchain__bsc__fct_tokens
-    UNION ALL SELECT LOWER(address), symbol, name, 'Polygon'    AS local_network_name
-      FROM dataorg-prod.core_data.core__blockchain__polygon__fct_tokens
-    UNION ALL SELECT LOWER(address), symbol, name, 'Base'       AS local_network_name
-      FROM dataorg-prod.core_data.core__blockchain__base__fct_tokens
-    UNION ALL SELECT LOWER(address), symbol, name, 'Arbitrum'   AS local_network_name
-      FROM dataorg-prod.core_data.core__blockchain__arbitrum__fct_tokens
-    UNION ALL SELECT LOWER(address), symbol, name, 'Avalanche'  AS local_network_name
-      FROM dataorg-prod.core_data.core__blockchain__avalanche__fct_tokens
-    UNION ALL SELECT LOWER(address), symbol, name, 'Optimism'   AS local_network_name
-      FROM dataorg-prod.core_data.core__blockchain__optimism__fct_tokens
-    UNION ALL SELECT LOWER(address), symbol, name, 'zkSync'     AS local_network_name
-      FROM dataorg-prod.core_data.core__blockchain__zksync__fct_tokens
-    UNION ALL SELECT address,        symbol, name, 'SEI'        AS local_network_name
-      FROM dataorg-prod.core_data.core__blockchain__sei__fct_tokens
-    UNION ALL
-    -- Special conditions for Solana and TRON since they have token_address
-    -- that requires decoding
-    SELECT
-      CASE
-        WHEN STARTS_WITH(token_address, '0x') THEN LOWER(token_address)
-        ELSE CONCAT('0x', LOWER(solanaBase58ToHex(token_address)))
-      END AS address,
-      symbol, name, 'Solana' AS local_network_name
-    FROM dataorg-prod.core_data.core__blockchain__solana__fct_tokens
-    UNION ALL
-    SELECT LOWER(hexToTron(contract_address)), symbol, name, 'TRON' AS local_network_name
-    FROM dataorg-prod.dune_datashare.tokens_tron_erc20
+SELECT LOWER(address) AS address, symbol, name, 'Linea'     AS local_network_name 
+  FROM dataorg-prod.core_data.core__blockchain__linea__fct_tokens
+UNION ALL SELECT LOWER(address),  symbol, name, 'Ethereum'   AS local_network_name 
+  FROM dataorg-prod.core_data.core__blockchain__ethereum__fct_tokens
+UNION ALL SELECT LOWER(address),  symbol, name, 'BNB Chain'  AS local_network_name
+  FROM dataorg-prod.core_data.core__blockchain__bsc__fct_tokens
+UNION ALL SELECT LOWER(address),  symbol, name, 'Polygon'    AS local_network_name
+  FROM dataorg-prod.core_data.core__blockchain__polygon__fct_tokens
+UNION ALL SELECT LOWER(address),  symbol, name, 'Base'       AS local_network_name
+  FROM dataorg-prod.core_data.core__blockchain__base__fct_tokens
+UNION ALL SELECT LOWER(address),  symbol, name, 'Arbitrum'   AS local_network_name
+  FROM dataorg-prod.core_data.core__blockchain__arbitrum__fct_tokens
+UNION ALL SELECT LOWER(address),  symbol, name, 'Avalanche'  AS local_network_name
+  FROM dataorg-prod.core_data.core__blockchain__avalanche__fct_tokens
+UNION ALL SELECT LOWER(address),  symbol, name, 'Optimism'   AS local_network_name
+  FROM dataorg-prod.core_data.core__blockchain__optimism__fct_tokens
+UNION ALL SELECT LOWER(address),  symbol, name, 'zkSync'     AS local_network_name
+  FROM dataorg-prod.core_data.core__blockchain__zksync__fct_tokens
+UNION ALL SELECT address,         symbol, name, 'SEI'        AS local_network_name
+  FROM dataorg-prod.core_data.core__blockchain__sei__fct_tokens
+UNION ALL
+-- Special conditions for Solana and TRON since they have token_address
+-- that requires decoding
+SELECT
+  CASE
+    WHEN STARTS_WITH(token_address, '0x') THEN LOWER(token_address)
+    ELSE CONCAT('0x', LOWER(solanaBase58ToHex(token_address)))
+  END AS address,
+  symbol, name, 'Solana' AS local_network_name
+FROM dataorg-prod.core_data.core__blockchain__solana__fct_tokens
+UNION ALL
+SELECT LOWER(hexToTron(contract_address)), symbol, name, 'TRON' AS local_network_name
+FROM dataorg-prod.dune_datashare.tokens_tron_erc20
 ),
 
 token_address_parsed AS (
-    SELECT
-      *,
-      CASE address_token_chain_source
-        WHEN 'eip155:1'     THEN 'Ethereum'
-        WHEN 'eip155:56'    THEN 'BNB Chain'
-        WHEN 'eip155:137'   THEN 'Polygon'
-        WHEN 'eip155:8453'  THEN 'Base'
-        WHEN 'eip155:42161' THEN 'Arbitrum'
-        WHEN 'eip155:59144' THEN 'Linea'
-        WHEN 'eip155:43114' THEN 'Avalanche'
-        WHEN 'eip155:10'    THEN 'Optimism'
-        WHEN 'eip155:324'   THEN 'zkSync'
-        WHEN 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp' THEN 'Solana'
-        WHEN 'eip155:1329'  THEN 'SEI'
-        WHEN 'tron:728126428' THEN 'TRON'
-        ELSE NULL
-      END AS network_source,
-      CASE address_token_chain_destination
-        WHEN 'eip155:1'     THEN 'Ethereum'
-        WHEN 'eip155:56'    THEN 'BNB Chain'
-        WHEN 'eip155:137'   THEN 'Polygon'
-        WHEN 'eip155:8453'  THEN 'Base'
-        WHEN 'eip155:42161' THEN 'Arbitrum'
-        WHEN 'eip155:59144' THEN 'Linea'
-        WHEN 'eip155:43114' THEN 'Avalanche'
-        WHEN 'eip155:10'    THEN 'Optimism'
-        WHEN 'eip155:324'   THEN 'zkSync'
-        WHEN 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp' THEN 'Solana'
-        WHEN 'eip155:1329'  THEN 'SEI'
-        WHEN 'tron:728126428' THEN 'TRON'
-        ELSE NULL
-      END AS network_destination,
-      CASE WHEN STARTS_WITH(address_token_id_source, 'erc20:')
-        THEN LOWER(SPLIT(address_token_id_source, ':')[OFFSET(1)])
-      END AS source_erc20_address,
-      CASE WHEN STARTS_WITH(address_token_id_destination, 'erc20:')
-        THEN LOWER(SPLIT(address_token_id_destination, ':')[OFFSET(1)])
-      END AS destination_erc20_address,
-      CASE WHEN STARTS_WITH(address_token_id_source, 'trc20:')
-        THEN LOWER(SPLIT(address_token_id_source, ':')[OFFSET(1)])
-      END AS source_trc20_address,
-      CASE WHEN STARTS_WITH(address_token_id_destination, 'trc20:')
-        THEN LOWER(SPLIT(address_token_id_destination, ':')[OFFSET(1)])
-      END AS destination_trc20_address,
-      CASE WHEN STARTS_WITH(address_token_id_source, 'token:')
-        THEN CONCAT('0x', LOWER(solanaBase58ToHex(SPLIT(address_token_id_source, ':')[OFFSET(1)])))
-      END AS source_solana_address,
-      CASE WHEN STARTS_WITH(address_token_id_destination, 'token:')
-        THEN CONCAT('0x', LOWER(solanaBase58ToHex(SPLIT(address_token_id_destination, ':')[OFFSET(1)])))
-      END AS destination_solana_address
-    FROM quote_stats
+SELECT
+  *,
+  CASE address_token_chain_source
+    WHEN 'eip155:1'     THEN 'Ethereum'
+    WHEN 'eip155:56'    THEN 'BNB Chain'
+    WHEN 'eip155:137'   THEN 'Polygon'
+    WHEN 'eip155:8453'  THEN 'Base'
+    WHEN 'eip155:42161' THEN 'Arbitrum'
+    WHEN 'eip155:59144' THEN 'Linea'
+    WHEN 'eip155:43114' THEN 'Avalanche'
+    WHEN 'eip155:10'    THEN 'Optimism'
+    WHEN 'eip155:324'   THEN 'zkSync'
+    WHEN 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp' THEN 'Solana'
+    WHEN 'eip155:1329'  THEN 'SEI'
+    WHEN 'tron:728126428' THEN 'TRON'
+    ELSE NULL
+  END AS network_source,
+  CASE address_token_chain_destination
+    WHEN 'eip155:1'     THEN 'Ethereum'
+    WHEN 'eip155:56'    THEN 'BNB Chain'
+    WHEN 'eip155:137'   THEN 'Polygon'
+    WHEN 'eip155:8453'  THEN 'Base'
+    WHEN 'eip155:42161' THEN 'Arbitrum'
+    WHEN 'eip155:59144' THEN 'Linea'
+    WHEN 'eip155:43114' THEN 'Avalanche'
+    WHEN 'eip155:10'    THEN 'Optimism'
+    WHEN 'eip155:324'   THEN 'zkSync'
+    WHEN 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp' THEN 'Solana'
+    WHEN 'eip155:1329'  THEN 'SEI'
+    WHEN 'tron:728126428' THEN 'TRON'
+    ELSE NULL
+  END AS network_destination,
+  CASE WHEN STARTS_WITH(address_token_id_source, 'erc20:')
+    THEN LOWER(SPLIT(address_token_id_source, ':')[OFFSET(1)])
+  END AS source_erc20_address,
+  CASE WHEN STARTS_WITH(address_token_id_destination, 'erc20:')
+    THEN LOWER(SPLIT(address_token_id_destination, ':')[OFFSET(1)])
+  END AS destination_erc20_address,
+  CASE WHEN STARTS_WITH(address_token_id_source, 'trc20:')
+    THEN LOWER(SPLIT(address_token_id_source, ':')[OFFSET(1)])
+  END AS source_trc20_address,
+  CASE WHEN STARTS_WITH(address_token_id_destination, 'trc20:')
+    THEN LOWER(SPLIT(address_token_id_destination, ':')[OFFSET(1)])
+  END AS destination_trc20_address,
+  CASE WHEN STARTS_WITH(address_token_id_source, 'token:')
+    THEN CONCAT('0x', LOWER(solanaBase58ToHex(SPLIT(address_token_id_source, ':')[OFFSET(1)])))
+  END AS source_solana_address,
+  CASE WHEN STARTS_WITH(address_token_id_destination, 'token:')
+    THEN CONCAT('0x', LOWER(solanaBase58ToHex(SPLIT(address_token_id_destination, ':')[OFFSET(1)])))
+  END AS destination_solana_address
+FROM quote_stats
 )
 
 SELECT
@@ -389,26 +427,278 @@ ORDER BY t.peak_abs_price_impact DESC
 print(f"Stress query returned {len(stress_df):,} rows ({stress_df['date'].nunique()} days)")
 
 # %%
-# --- Run stress window query (Oct 7–14, 2025 — includes the Oct 10 shock) ---
-job_config = bigquery.QueryJobConfig(
-    query_parameters=[
-        bigquery.ScalarQueryParameter("query_start", "DATE", STRESS_START),
-        bigquery.ScalarQueryParameter("query_end",   "DATE", STRESS_END),
-    ]
-)
-stress_df = client.query(VOLATILITY_QUERY, job_config=job_config).to_dataframe()
-print(f"Stress query returned {len(stress_df):,} rows ({stress_df['date'].nunique()} days)")
+# # --- Run stress window query (Oct 7–14, 2025 — includes the Oct 10 shock) ---
+# job_config = bigquery.QueryJobConfig(
+#     query_parameters=[
+#         bigquery.ScalarQueryParameter("query_start", "DATE", STRESS_START),
+#         bigquery.ScalarQueryParameter("query_end",   "DATE", STRESS_END),
+#     ]
+# )
+# stress_df = client.query(VOLATILITY_QUERY, job_config=job_config).to_dataframe()
+# print(f"Stress query returned {len(stress_df):,} rows ({stress_df['date'].nunique()} days)")
+
+# %% [markdown]
+# #### Run Baseline
 
 # %%
-# --- Run baseline query (September 2025) ---
-# Same query, different date range. Results are per-pair per-day (same structure).
-job_config_baseline = bigquery.QueryJobConfig(
-    query_parameters=[
-        bigquery.ScalarQueryParameter("query_start", "DATE", BASELINE_START),
-        bigquery.ScalarQueryParameter("query_end",   "DATE", BASELINE_END),
-    ]
+# %%bigquery baseline_df
+-- ######################## UDFs ########################
+-- #### - hexToTron                                  ####
+-- #### - solanaBase58ToHex                          ####
+-- #### - hexToSolanaBase58                          ####
+-- ######################## UDFs ########################
+
+CREATE TEMP FUNCTION hexToTron(address STRING)
+RETURNS STRING
+LANGUAGE js
+OPTIONS (library=["gs://blockchain-etl-bigquery/ethers.js"])
+AS r"""
+  function encode58(buffer) {
+    const ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+    const digits = [0];
+    for (let i = 0; i < buffer.length; i++) {
+      for (let j = 0; j < digits.length; j++) digits[j] <<= 8;
+      digits[0] += buffer[i];
+      let carry = 0;
+      for (let j = 0; j < digits.length; ++j) {
+        digits[j] += carry;
+        carry = (digits[j] / 58) | 0;
+        digits[j] %= 58;
+      }
+      while (carry) {
+        digits.push(carry % 58);
+        carry = (carry / 58) | 0;
+      }
+    }
+    for (let i = 0; buffer[i] === 0 && i < buffer.length - 1; i++) digits.push(0);
+    return digits.reverse().map((digit) => ALPHABET[digit]).join("");
+  }
+  function sha256(msgBytes) {
+    const msgHex = ethers.utils.hexlify(msgBytes);
+    const hashHex = ethers.utils.sha256(msgHex);
+    return ethers.utils.arrayify(hashHex);
+  }
+  addressBytes = ethers.utils.arrayify('0x' + address.replace(/^0x/, '41'))
+  checkSum = sha256(sha256(addressBytes)).slice(0, 4);
+  return encode58(new Uint8Array([...addressBytes, ...checkSum]));
+""";
+
+CREATE TEMP FUNCTION solanaBase58ToHex(b58 STRING)
+RETURNS STRING
+LANGUAGE js
+AS r"""
+  const ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+  const alphabetMap = {};
+  for (let i = 0; i < ALPHABET.length; i++) alphabetMap[ALPHABET[i]] = i;
+  const bytes = [0];
+  for (let i = 0; i < b58.length; i++) {
+    const value = alphabetMap[b58[i]];
+    if (value === undefined) return null;
+    for (let j = 0; j < bytes.length; j++) bytes[j] *= 58;
+    bytes[0] += value;
+    let carry = 0;
+    for (let j = 0; j < bytes.length; j++) {
+      bytes[j] += carry;
+      carry = Math.floor(bytes[j] / 256);
+      bytes[j] %= 256;
+    }
+    while (carry) {
+      bytes.push(carry % 256);
+      carry = Math.floor(carry / 256);
+    }
+  }
+  for (let i = 0; b58[i] === '1' && i < b58.length - 1; i++) bytes.push(0);
+  return bytes.reverse().map(b => b.toString(16).padStart(2, '0')).join('');
+""";
+
+CREATE TEMP FUNCTION hexToSolanaBase58(hexAddr STRING)
+RETURNS STRING
+LANGUAGE js
+AS r"""
+  function encodeBase58(buffer) {
+    const ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+    const digits = [0];
+    for (let i = 0; i < buffer.length; i++) {
+      for (let j = 0; j < digits.length; j++) digits[j] <<= 8;
+      digits[0] += buffer[i];
+      let carry = 0;
+      for (let j = 0; j < digits.length; ++j) {
+        digits[j] += carry;
+        carry = (digits[j] / 58) | 0;
+        digits[j] %= 58;
+      }
+      while (carry) {
+        digits.push(carry % 58);
+        carry = (carry / 58) | 0;
+      }
+    }
+    for (let i = 0; buffer[i] === 0 && i < buffer.length - 1; i++) digits.push(0);
+    return digits.reverse().map((digit) => ALPHABET[digit]).join("");
+  }
+  const cleanHex = hexAddr.replace(/^0x/, '');
+  const bytes = [];
+  for (let i = 0; i < cleanHex.length; i += 2) {
+    bytes.push(parseInt(cleanHex.substr(i, 2), 16));
+  }
+  return encodeBase58(bytes);
+""";
+
+-- ######################## QUERY ####################
+-- ######################## QUERY ####################
+-- ######################## QUERY ####################
+-- ######################## QUERY ####################
+-- ######################## QUERY ####################
+
+WITH quote_stats AS (
+SELECT
+  DATE(timestamp) AS date,
+  SPLIT(token_address_source, '/')[SAFE_OFFSET(0)] AS address_token_chain_source,
+  SPLIT(token_address_source, '/')[SAFE_OFFSET(1)] AS address_token_id_source,
+  SPLIT(token_address_destination, '/')[SAFE_OFFSET(0)] AS address_token_chain_destination,
+  SPLIT(token_address_destination, '/')[SAFE_OFFSET(1)] AS address_token_id_destination,
+  COUNT(*) AS quote_count,
+  MAX(price_impact) AS max_price_impact,
+  MIN(price_impact) AS min_price_impact,
+  MAX(ABS(price_impact)) AS peak_abs_price_impact,
+  AVG(ABS(price_impact)) AS avg_abs_price_impact,
+  APPROX_QUANTILES(ABS(price_impact), 100)[SAFE_OFFSET(95)] AS p95_abs_price_impact,
+  APPROX_QUANTILES(ABS(price_impact), 100)[SAFE_OFFSET(99)] AS p99_abs_price_impact,
+  COUNTIF(ABS(price_impact) > 0.25) AS quotes_above_current_threshold,
+  SAFE_DIVIDE(
+      COUNTIF(ABS(price_impact) > 0.25), COUNT(*)
+  ) AS pct_above_current_threshold
+FROM `dataorg-prod.raw_segment_metamask_mobile.unified_swap_bridge_quotes_received`
+WHERE DATE(timestamp) >= '2025-12-08' 
+    AND DATE(timestamp) <= '2025-12-15'
+    AND price_impact IS NOT NULL
+GROUP BY 1, 2, 3, 4, 5
+),
+
+all_token_metadata AS (
+SELECT LOWER(address) AS address, symbol, name, 'Linea'     AS local_network_name 
+  FROM dataorg-prod.core_data.core__blockchain__linea__fct_tokens
+UNION ALL SELECT LOWER(address),  symbol, name, 'Ethereum'   AS local_network_name 
+  FROM dataorg-prod.core_data.core__blockchain__ethereum__fct_tokens
+UNION ALL SELECT LOWER(address),  symbol, name, 'BNB Chain'  AS local_network_name
+  FROM dataorg-prod.core_data.core__blockchain__bsc__fct_tokens
+UNION ALL SELECT LOWER(address),  symbol, name, 'Polygon'    AS local_network_name
+  FROM dataorg-prod.core_data.core__blockchain__polygon__fct_tokens
+UNION ALL SELECT LOWER(address),  symbol, name, 'Base'       AS local_network_name
+  FROM dataorg-prod.core_data.core__blockchain__base__fct_tokens
+UNION ALL SELECT LOWER(address),  symbol, name, 'Arbitrum'   AS local_network_name
+  FROM dataorg-prod.core_data.core__blockchain__arbitrum__fct_tokens
+UNION ALL SELECT LOWER(address),  symbol, name, 'Avalanche'  AS local_network_name
+  FROM dataorg-prod.core_data.core__blockchain__avalanche__fct_tokens
+UNION ALL SELECT LOWER(address),  symbol, name, 'Optimism'   AS local_network_name
+  FROM dataorg-prod.core_data.core__blockchain__optimism__fct_tokens
+UNION ALL SELECT LOWER(address),  symbol, name, 'zkSync'     AS local_network_name
+  FROM dataorg-prod.core_data.core__blockchain__zksync__fct_tokens
+UNION ALL SELECT address,         symbol, name, 'SEI'        AS local_network_name
+  FROM dataorg-prod.core_data.core__blockchain__sei__fct_tokens
+UNION ALL
+-- Special conditions for Solana and TRON since they have token_address
+-- that requires decoding
+SELECT
+  CASE
+    WHEN STARTS_WITH(token_address, '0x') THEN LOWER(token_address)
+    ELSE CONCAT('0x', LOWER(solanaBase58ToHex(token_address)))
+  END AS address,
+  symbol, name, 'Solana' AS local_network_name
+FROM dataorg-prod.core_data.core__blockchain__solana__fct_tokens
+UNION ALL
+SELECT LOWER(hexToTron(contract_address)), symbol, name, 'TRON' AS local_network_name
+FROM dataorg-prod.dune_datashare.tokens_tron_erc20
+),
+
+token_address_parsed AS (
+SELECT
+  *,
+  CASE address_token_chain_source
+    WHEN 'eip155:1'     THEN 'Ethereum'
+    WHEN 'eip155:56'    THEN 'BNB Chain'
+    WHEN 'eip155:137'   THEN 'Polygon'
+    WHEN 'eip155:8453'  THEN 'Base'
+    WHEN 'eip155:42161' THEN 'Arbitrum'
+    WHEN 'eip155:59144' THEN 'Linea'
+    WHEN 'eip155:43114' THEN 'Avalanche'
+    WHEN 'eip155:10'    THEN 'Optimism'
+    WHEN 'eip155:324'   THEN 'zkSync'
+    WHEN 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp' THEN 'Solana'
+    WHEN 'eip155:1329'  THEN 'SEI'
+    WHEN 'tron:728126428' THEN 'TRON'
+    ELSE NULL
+  END AS network_source,
+  CASE address_token_chain_destination
+    WHEN 'eip155:1'     THEN 'Ethereum'
+    WHEN 'eip155:56'    THEN 'BNB Chain'
+    WHEN 'eip155:137'   THEN 'Polygon'
+    WHEN 'eip155:8453'  THEN 'Base'
+    WHEN 'eip155:42161' THEN 'Arbitrum'
+    WHEN 'eip155:59144' THEN 'Linea'
+    WHEN 'eip155:43114' THEN 'Avalanche'
+    WHEN 'eip155:10'    THEN 'Optimism'
+    WHEN 'eip155:324'   THEN 'zkSync'
+    WHEN 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp' THEN 'Solana'
+    WHEN 'eip155:1329'  THEN 'SEI'
+    WHEN 'tron:728126428' THEN 'TRON'
+    ELSE NULL
+  END AS network_destination,
+  CASE WHEN STARTS_WITH(address_token_id_source, 'erc20:')
+    THEN LOWER(SPLIT(address_token_id_source, ':')[OFFSET(1)])
+  END AS source_erc20_address,
+  CASE WHEN STARTS_WITH(address_token_id_destination, 'erc20:')
+    THEN LOWER(SPLIT(address_token_id_destination, ':')[OFFSET(1)])
+  END AS destination_erc20_address,
+  CASE WHEN STARTS_WITH(address_token_id_source, 'trc20:')
+    THEN LOWER(SPLIT(address_token_id_source, ':')[OFFSET(1)])
+  END AS source_trc20_address,
+  CASE WHEN STARTS_WITH(address_token_id_destination, 'trc20:')
+    THEN LOWER(SPLIT(address_token_id_destination, ':')[OFFSET(1)])
+  END AS destination_trc20_address,
+  CASE WHEN STARTS_WITH(address_token_id_source, 'token:')
+    THEN CONCAT('0x', LOWER(solanaBase58ToHex(SPLIT(address_token_id_source, ':')[OFFSET(1)])))
+  END AS source_solana_address,
+  CASE WHEN STARTS_WITH(address_token_id_destination, 'token:')
+    THEN CONCAT('0x', LOWER(solanaBase58ToHex(SPLIT(address_token_id_destination, ':')[OFFSET(1)])))
+  END AS destination_solana_address
+FROM quote_stats
 )
-baseline_df = client.query(VOLATILITY_QUERY, job_config=job_config_baseline).to_dataframe()
+
+SELECT
+  t.*,
+  COALESCE(src_meta.symbol, src_slip44.symbol, src_trc20_meta.symbol, src_solana_meta.symbol) AS source_symbol,
+  COALESCE(src_meta.name,   src_slip44.name,   src_trc20_meta.name,   src_solana_meta.name)   AS source_name,
+  COALESCE(dst_meta.symbol, dst_slip44.symbol, dst_trc20_meta.symbol, dst_solana_meta.symbol) AS destination_symbol,
+  COALESCE(dst_meta.name,   dst_slip44.name,   dst_trc20_meta.name,   dst_solana_meta.name)   AS destination_name
+FROM token_address_parsed t
+LEFT JOIN `dataorg-prod.dbt_mandrade.slip-44` AS src_slip44
+  ON CAST(src_slip44.slip44 AS STRING) = SPLIT(t.address_token_id_source, ':')[OFFSET(1)]
+  AND STARTS_WITH(t.address_token_id_source, 'slip44:')
+LEFT JOIN `dataorg-prod.dbt_mandrade.slip-44` AS dst_slip44
+  ON CAST(dst_slip44.slip44 AS STRING) = SPLIT(t.address_token_id_destination, ':')[OFFSET(1)]
+  AND STARTS_WITH(t.address_token_id_destination, 'slip44:')
+LEFT JOIN all_token_metadata AS src_meta
+  ON src_meta.local_network_name = t.network_source
+  AND src_meta.address = t.source_erc20_address
+LEFT JOIN all_token_metadata AS dst_meta
+  ON dst_meta.local_network_name = t.network_destination
+  AND dst_meta.address = t.destination_erc20_address
+LEFT JOIN all_token_metadata AS src_trc20_meta
+  ON src_trc20_meta.local_network_name = 'TRON'
+  AND src_trc20_meta.address = t.source_trc20_address
+LEFT JOIN all_token_metadata AS dst_trc20_meta
+  ON dst_trc20_meta.local_network_name = 'TRON'
+  AND dst_trc20_meta.address = t.destination_trc20_address
+LEFT JOIN all_token_metadata AS src_solana_meta
+  ON src_solana_meta.local_network_name = 'Solana'
+  AND src_solana_meta.address = t.source_solana_address
+LEFT JOIN all_token_metadata AS dst_solana_meta
+  ON dst_solana_meta.local_network_name = 'Solana'
+  AND dst_solana_meta.address = t.destination_solana_address
+ORDER BY t.peak_abs_price_impact DESC
+
+
+# %%
 print(f"Baseline query returned {len(baseline_df):,} rows ({baseline_df['date'].nunique()} days)")
 
 # %% [markdown]
@@ -496,28 +786,35 @@ baseline_agg = (
     )
 )
 
+# %%
+stress_per_day
+
 # %% [markdown]
-# ## 4. Stress Day Analysis: October 10, 2025
+# ## 4. Stress Day Analysis: Feb 5-6, 2025
 #
 # Focus on the peak day. Join with baseline to compute the stress multiplier
-# (how much worse was Oct 10 vs. the calm September baseline).
+# (how much worse was Feb 5-6 vs. the calm December baseline).
 
 # %%
-oct10_df = (
-    stress_per_day[stress_per_day["date"].astype(str) == STRESS_FOCUS_DATE]
+# Ensure dates are all strings before comparison to avoid dtype mismatch
+stress_per_day_str_dates = stress_per_day.copy()
+stress_per_day_str_dates["date"] = stress_per_day_str_dates["date"].astype(str)
+
+feb6_df = (
+    stress_per_day_str_dates[stress_per_day_str_dates["date"] == str(STRESS_FOCUS_DATE)]
     .merge(baseline_agg, on=["tier", "base_asset", "counter_asset", "pair_label"], how="left")
-    .assign(
-        stress_multiplier = lambda df:
-            df["peak_abs_price_impact"] / df["baseline_p99_abs"].replace(0, np.nan),
-        exceeds_current_threshold = lambda df:
-            df["peak_abs_price_impact"] > CURRENT_THRESHOLD,
-    )
-    .sort_values("peak_abs_price_impact", ascending=False)
 )
 
-print(f"Pairs with data on {STRESS_FOCUS_DATE}: {len(oct10_df)}")
-print(f"Pairs EXCEEDING current {CURRENT_THRESHOLD:.0%} threshold: "
-      f"{oct10_df['exceeds_current_threshold'].sum()}")
+# Now safely add columns, handling possible NaNs and dtype issues
+feb6_df["stress_multiplier"] = feb6_df["peak_abs_price_impact"] / feb6_df["baseline_p99_abs"].replace(0, np.nan)
+
+feb6_df["exceeds_current_threshold"] = feb6_df["peak_abs_price_impact"] > float(CURRENT_THRESHOLD)
+
+feb6_df = feb6_df.sort_values("peak_abs_price_impact", ascending=False)
+
+print(f"Pairs with data on {STRESS_FOCUS_DATE}: {len(feb6_df)}")
+print(f"Pairs EXCEEDING current 25% threshold: "
+      f"{feb6_df['exceeds_current_threshold'].sum()}")
 
 display_cols = [
     "tier", "pair_label", "quote_count",
@@ -525,34 +822,58 @@ display_cols = [
     "baseline_p99_abs", "stress_multiplier",
     "pct_above_current_threshold", "exceeds_current_threshold",
 ]
-print("\n--- High-tier pairs on Oct 10 ---")
-print(
-    oct10_df[oct10_df["tier"] == "High"][display_cols]
-    .to_string(index=False, float_format="{:.3f}".format)
-)
+print("\n--- High-tier pairs on Feb 5-6 ---")
+high_tier_df = feb6_df[feb6_df["tier"] == "High"][display_cols]
+if high_tier_df.empty:
+    print("No data available for high-tier pairs on Feb 5-6.")
+    print("\nEmpty DataFrame\n")
+    print("Columns:", list(high_tier_df.columns))
+    print("Index: []")
+else:
+    print(high_tier_df.to_string(index=False, float_format="{:.3f}".format))
 
 # %%
-# Full stress window: worst day per pair across Oct 7-14
-stress_peak = (
-    stress_per_day
-    .groupby(["tier", "base_asset", "counter_asset", "pair_label"], as_index=False)
+# Full stress window: worst day per pair across Feb 3-7
+
+# Ensure correct dtypes to avoid comparison errors
+stress_per_day_clean = stress_per_day.copy()
+stress_per_day_clean["peak_abs_price_impact"] = pd.to_numeric(stress_per_day_clean["peak_abs_price_impact"], errors="coerce")
+stress_per_day_clean["p99_abs_price_impact"] = pd.to_numeric(stress_per_day_clean["p99_abs_price_impact"], errors="coerce")
+stress_per_day_clean["pct_above_current_threshold"] = pd.to_numeric(stress_per_day_clean["pct_above_current_threshold"], errors="coerce")
+stress_per_day_clean["quote_count"] = pd.to_numeric(stress_per_day_clean["quote_count"], errors="coerce")
+
+# Also ensure CURRENT_THRESHOLD is float, and baseline_agg columns are correct type
+CURRENT_THRESHOLD_FLOAT = float(CURRENT_THRESHOLD)
+baseline_agg_clean = baseline_agg.copy()
+baseline_agg_clean["baseline_p99_abs"] = pd.to_numeric(baseline_agg_clean["baseline_p99_abs"], errors="coerce")
+
+group_cols = ["tier", "base_asset", "counter_asset", "pair_label"]
+
+agg_df = (
+    stress_per_day_clean
+    .groupby(group_cols, as_index=False)
     .agg(
         stress_peak_abs        = ("peak_abs_price_impact", "max"),
-        stress_peak_date       = ("peak_abs_price_impact",
-                                  lambda s: stress_per_day.loc[s.idxmax(), "date"]),
+        stress_peak_date       = ("peak_abs_price_impact", lambda s: stress_per_day_clean.loc[s.idxmax(), "date"]),
         stress_p99_abs         = ("p99_abs_price_impact",  "max"),
         stress_total_quotes    = ("quote_count",           "sum"),
         stress_pct_above_threshold = ("pct_above_current_threshold", "max"),
     )
-    .merge(baseline_agg, on=["tier", "base_asset", "counter_asset", "pair_label"], how="left")
-    .assign(
-        stress_multiplier = lambda df:
-            df["stress_peak_abs"] / df["baseline_p99_abs"].replace(0, np.nan),
-        exceeds_threshold = lambda df:
-            df["stress_peak_abs"] > CURRENT_THRESHOLD,
-    )
-    .sort_values(["tier", "stress_peak_abs"], ascending=[True, False])
 )
+
+# merge and assign additional calculated columns, with dtype safety
+stress_peak = (
+    agg_df
+    .merge(baseline_agg_clean, on=group_cols, how="left")
+)
+
+# Replace 0s in baseline_p99_abs to avoid division by zero, coerce floats
+stress_peak["baseline_p99_abs"] = pd.to_numeric(stress_peak["baseline_p99_abs"], errors="coerce").replace(0, np.nan)
+stress_peak["stress_peak_abs"] = pd.to_numeric(stress_peak["stress_peak_abs"], errors="coerce")
+stress_peak["stress_multiplier"] = stress_peak["stress_peak_abs"] / stress_peak["baseline_p99_abs"]
+stress_peak["exceeds_threshold"] = stress_peak["stress_peak_abs"] > CURRENT_THRESHOLD_FLOAT
+
+stress_peak = stress_peak.sort_values(["tier", "stress_peak_abs"], ascending=[True, False])
 
 print("Pairs exceeding current threshold in stress window by tier:")
 print(stress_peak.groupby("tier")["exceeds_threshold"].sum())
@@ -603,7 +924,7 @@ ax.scatter(
 ax.axvline(
     CURRENT_THRESHOLD * 100,
     color="#2ca02c", linestyle="--", linewidth=1.5,
-    label=f"Current threshold ({CURRENT_THRESHOLD:.0%})",
+    label=f"Current threshold (25%)",
 )
 
 ax.set_xlabel("Peak ABS Price Impact (%)")
