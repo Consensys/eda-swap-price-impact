@@ -262,6 +262,35 @@ AS r"""
   return encode58(new Uint8Array([...addressBytes, ...checkSum]));
 """;
 
+CREATE TEMP FUNCTION solanaBase58ToHex(b58 STRING)
+RETURNS STRING
+LANGUAGE js
+AS r"""
+  const ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+  const alphabetMap = {};
+  for (let i = 0; i < ALPHABET.length; i++) alphabetMap[ALPHABET[i]] = i;
+
+  const bytes = [0];
+  for (let i = 0; i < b58.length; i++) {
+    const value = alphabetMap[b58[i]];
+    if (value === undefined) return null;
+    for (let j = 0; j < bytes.length; j++) bytes[j] *= 58;
+    bytes[0] += value;
+    let carry = 0;
+    for (let j = 0; j < bytes.length; j++) {
+      bytes[j] += carry;
+      carry = Math.floor(bytes[j] / 256);
+      bytes[j] %= 256;
+    }
+    while (carry) {
+      bytes.push(carry % 256);
+      carry = Math.floor(carry / 256);
+    }
+  }
+  for (let i = 0; b58[i] === '1' && i < b58.length - 1; i++) bytes.push(0);
+  return bytes.reverse().map(b => b.toString(16).padStart(2, '0')).join('');
+""";
+
 CREATE TEMP FUNCTION hexToSolanaBase58(hexAddr STRING)
 RETURNS STRING
 LANGUAGE js
@@ -399,14 +428,20 @@ all_token_metadata AS (
     FROM dataorg-prod.core_data.core__blockchain__sei__fct_tokens
     UNION ALL
     SELECT
-      hexToSolanaBase58(token_address) AS address
+      CASE
+        -- If it starts with 0x, it's already hex
+        WHEN STARTS_WITH(token_address, '0x') 
+          THEN LOWER(token_address)
+        -- If it doesn't, assume it's native base58 and convert to hex
+        ELSE 
+          CONCAT('0x', LOWER(solanaBase58ToHex(token_address)))
+      END AS address
       , symbol
       , name
       , 'Solana' AS local_network_name
-    FROM dataorg-prod.core_data.core__blockchain__solana__fct_tokens
-    UNION ALL
+    FROM dataorg-prod.core_data.core__blockchain__solana__fct_tokens    UNION ALL
     SELECT
-      hexToTron(contract_address) AS address
+      LOWER(hexToTron(contract_address)) AS address
       , symbol
       , name
       , 'TRON' AS local_network_name
@@ -462,21 +497,22 @@ token_address_parsed AS (
       -- Already in Base58Check format from the token IDs
       CASE
         WHEN STARTS_WITH(address_token_id_source, 'trc20:')
-        THEN SPLIT(address_token_id_source, ':')[OFFSET(1)]
+        THEN LOWER( -- metadata table is all lower, but quotes not always lower
+          SPLIT(address_token_id_source, ':')[OFFSET(1)])
       END AS source_trc20_address,
       CASE
         WHEN STARTS_WITH(address_token_id_destination, 'trc20:')
-        THEN SPLIT(address_token_id_destination, ':')[OFFSET(1)]
+        THEN LOWER( -- metadata table is all lower, but quotes not always lower
+          SPLIT(address_token_id_destination, ':')[OFFSET(1)])
       END AS destination_trc20_address,
-      -- Extract Solana token address from "token:FU1q8vJpZNUrmqsciSjp8bAKKidGsLmouB8CBdf8..." tokens
-      -- Already in native Solana base58 format (metadata converted to base58 in CTE)
+      -- Hex to Base58 is lossy with our function, so do it here
       CASE
         WHEN STARTS_WITH(address_token_id_source, 'token:')
-        THEN SPLIT(address_token_id_source, ':')[OFFSET(1)]
+        THEN CONCAT('0x', LOWER(solanaBase58ToHex(SPLIT(address_token_id_source, ':')[OFFSET(1)])))
       END AS source_solana_address,
       CASE
         WHEN STARTS_WITH(address_token_id_destination, 'token:')
-        THEN SPLIT(address_token_id_destination, ':')[OFFSET(1)]
+        THEN CONCAT('0x', LOWER(solanaBase58ToHex(SPLIT(address_token_id_destination, ':')[OFFSET(1)])))
       END AS destination_solana_address
     FROM quote_selection
 )
@@ -518,34 +554,125 @@ pd.set_option('display.max_colwidth', None)
 
 # %%
 # %%bigquery
-SELECT
-    *
-FROM `dataorg-prod.core_data.core__blockchain__bsc__fct_tokens`
-WHERE address = LOWER('0x7CD8c22D3F4b66230F73D7FfCB48576233c3fe33')
-LIMIT 5
+CREATE TEMP FUNCTION solanaBase58ToHex(b58 STRING)
+RETURNS STRING
+LANGUAGE js
+AS r"""
+  const ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+  const alphabetMap = {};
+  for (let i = 0; i < ALPHABET.length; i++) alphabetMap[ALPHABET[i]] = i;
 
+  const bytes = [0];
+  for (let i = 0; i < b58.length; i++) {
+    const value = alphabetMap[b58[i]];
+    if (value === undefined) return null;
+    for (let j = 0; j < bytes.length; j++) bytes[j] *= 58;
+    bytes[0] += value;
+    let carry = 0;
+    for (let j = 0; j < bytes.length; j++) {
+      bytes[j] += carry;
+      carry = Math.floor(bytes[j] / 256);
+      bytes[j] %= 256;
+    }
+    while (carry) {
+      bytes.push(carry % 256);
+      carry = Math.floor(carry / 256);
+    }
+  }
+  for (let i = 0; b58[i] === '1' && i < b58.length - 1; i++) bytes.push(0);
+  return bytes.reverse().map(b => b.toString(16).padStart(2, '0')).join('');
+""";
+
+CREATE TEMP FUNCTION hexToSolanaBase58(hexAddr STRING)
+RETURNS STRING
+LANGUAGE js
+AS r"""
+  function encodeBase58(buffer) {
+    const ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+    const digits = [0];
+    
+    for (let i = 0; i < buffer.length; i++) {
+      for (let j = 0; j < digits.length; j++) digits[j] <<= 8;
+      digits[0] += buffer[i];
+      let carry = 0;
+      for (let j = 0; j < digits.length; ++j) {
+        digits[j] += carry;
+        carry = (digits[j] / 58) | 0;
+        digits[j] %= 58;
+      }
+      while (carry) {
+        digits.push(carry % 58);
+        carry = (carry / 58) | 0;
+      }
+    }
+    
+    // Add leading zeros
+    for (let i = 0; buffer[i] === 0 && i < buffer.length - 1; i++) {
+      digits.push(0);
+    }
+    
+    return digits.reverse().map((digit) => ALPHABET[digit]).join("");
+  }
+
+  // Convert hex string to bytes
+  const cleanHex = hexAddr.replace(/^0x/, '');
+  const bytes = [];
+  for (let i = 0; i < cleanHex.length; i += 2) {
+    bytes.push(parseInt(cleanHex.substr(i, 2), 16));
+  }
+  
+  // Encode to base58
+  return encodeBase58(bytes);
+""";
+
+# SELECT
+#     *
+# FROM `dataorg-prod.core_data.core__blockchain__solana__fct_tokens`
+# # WHERE token_address = solanaBase58ToHex('HRss2mWjzKpkAKhuGEwHpuevKW7sq2y9LWDy9qjWUxdd')
+# LIMIT 5
+
+# SELECT CONCAT('0x', LOWER(solanaBase58ToHex('HRss2mWjzKpkAKhuGEwHpuevKW7sq2y9LWDy9qjWUxdd'))) AS address 
+SELECT
+  token_address AS original_hex,
+  hashed_evm_address,
+  symbol,
+  CONCAT('0x', LOWER(solanaBase58ToHex(hexToSolanaBase58(token_address)))) AS roundtrip_hex,
+  token_address = CONCAT('0x', LOWER(solanaBase58ToHex(hexToSolanaBase58(token_address)))) AS matches
+FROM dataorg-prod.core_data.core__blockchain__solana__fct_tokens
+LIMIT 10
+OFFSET 32
 
 # %% [markdown]
 # ### ⚠️ Test what networks are causing issues when doing token symbol lookups
 
 # %%
 (pair_bin_df
-    .query("source_symbol != source_symbol")
-    ['network_source']
-    .value_counts()
+    .query("network_source == 'Solana'")
+    .query("source_symbol == source_symbol")
+    # ['network_source']
+    # .value_counts()
+    # .sum()
 )
 
 # %%
+95704/(731837+95704)
+
+# %%
 (pair_bin_df
-    .query("destination_symbol != destination_symbol")
+    .query("destination_symbol == destination_symbol")
     ['network_destination']
     .value_counts()
+    .sum()
 )
 
 # %%
+88970/(732351+88970)
+
+# %%
 (pair_bin_df
-    .query("network_source == 'BNB Chain'")
+    .query("network_source == 'Solana'")
     .query("source_symbol != source_symbol")
+    .iloc[0]
 )
 
 # %%
