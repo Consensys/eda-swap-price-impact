@@ -189,7 +189,7 @@ def human_format(nums):
     + geom_bar(stat="identity", position="stack")
     + labs(
         x="",
-        y="Number of Swaps",
+        y="Number of Quotes",
         fill="Price Impact",
         title="Weekly Price Impact Distribution"
     )
