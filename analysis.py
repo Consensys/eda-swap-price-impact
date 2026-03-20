@@ -130,41 +130,6 @@ print(slip44_coverage[["slip44_token_id", "matching_strategy"]].to_string())
 # %load_ext google.cloud.bigquery
 
 # %%
-quotes_table
-
-# %%
-# %%bigquery test_df --params {"query_start": "2025-10-07", "query_end": "2025-10-14", "current_threshold": "0.25"}
-SELECT
-    DATE(timestamp)                                                             AS date,
-    SPLIT(token_address_source, '/')[OFFSET(0)]                                 AS address_token_chain_source,
-    SPLIT(token_address_source, '/')[OFFSET(1)]                                 AS address_token_id_source,
-    SPLIT(token_address_destination, '/')[OFFSET(0)]                            AS address_token_chain_destination,
-    SPLIT(token_address_destination, '/')[OFFSET(1)]                            AS address_token_id_destination,
-    COUNT(*)                                                                    AS quote_count,
-    MAX(price_impact)                                                           AS max_price_impact,
-    MIN(price_impact)                                                           AS min_price_impact,
-    MAX(ABS(price_impact))                                                      AS peak_abs_price_impact,
-    AVG(ABS(price_impact))                                                      AS avg_abs_price_impact,
-    APPROX_QUANTILES(ABS(price_impact), 100)[SAFE_OFFSET(95)]                   AS p95_abs_price_impact,
-    APPROX_QUANTILES(ABS(price_impact), 100)[SAFE_OFFSET(99)]                   AS p99_abs_price_impact,
-    COUNTIF(ABS(price_impact) > CAST(@current_threshold AS FLOAT64))            AS quotes_above_current_threshold,
-    SAFE_DIVIDE(
-        COUNTIF(ABS(price_impact) > CAST(@current_threshold AS FLOAT64)), COUNT(*)
-    )                                                                           AS pct_above_current_threshold
-FROM `dataorg-prod.raw_segment_metamask_mobile.unified_swap_bridge_quotes_received`
-WHERE DATE(timestamp) BETWEEN @query_start AND @query_end
-    AND price_impact IS NOT NULL
-GROUP BY
-    date,
-    address_token_chain_source,
-    address_token_id_source,
-    address_token_chain_destination,
-    address_token_id_destination
-
-# %%
-test_df
-
-# %%
 # %%bigquery stress_df --params {"query_start": "2026-02-03", "query_end": "2025-02-07", "current_threshold": "0.25"}
 -- ######################## UDFs ########################
 -- #### - hexToTron                                  ####
@@ -292,10 +257,12 @@ SELECT
       COUNTIF(ABS(price_impact) > 0.25), COUNT(*)
   ) AS pct_above_current_threshold
 FROM `dataorg-prod.raw_segment_metamask_mobile.unified_swap_bridge_quotes_received`
-WHERE DATE(timestamp) >= '2026-02-03' 
+WHERE DATE(timestamp) >= '2026-02-03'
     AND DATE(timestamp) <= '2026-02-07'
     AND price_impact IS NOT NULL
+    AND ABS(price_impact) <= 1.0   -- cap at 100%: values above are data artefacts
 GROUP BY 1, 2, 3, 4, 5
+HAVING COUNT(*) >= 10              -- exclude pairs with too few quotes to be meaningful
 ),
 
 all_token_metadata AS (
@@ -425,6 +392,9 @@ ORDER BY t.peak_abs_price_impact DESC
 
 # %%
 print(f"Stress query returned {len(stress_df):,} rows ({stress_df['date'].nunique()} days)")
+
+# %%
+stress_df.sort_values('quote_count', ascending=False)
 
 # %%
 # # --- Run stress window query (Oct 7–14, 2025 — includes the Oct 10 shock) ---
@@ -571,7 +541,9 @@ FROM `dataorg-prod.raw_segment_metamask_mobile.unified_swap_bridge_quotes_receiv
 WHERE DATE(timestamp) >= '2025-12-08' 
     AND DATE(timestamp) <= '2025-12-15'
     AND price_impact IS NOT NULL
+    AND ABS(price_impact) <= 1.0   -- cap at 100%: values above are data artefacts
 GROUP BY 1, 2, 3, 4, 5
+HAVING COUNT(*) >= 10              -- exclude pairs with too few quotes to be meaningful
 ),
 
 all_token_metadata AS (
@@ -801,18 +773,18 @@ stress_per_day_str_dates = stress_per_day.copy()
 stress_per_day_str_dates["date"] = stress_per_day_str_dates["date"].astype(str)
 
 feb6_df = (
-    stress_per_day_str_dates[stress_per_day_str_dates["date"] == str(STRESS_FOCUS_DATE)]
+    stress_per_day_str_dates[stress_per_day_str_dates["date"] == '2025-02-05']
     .merge(baseline_agg, on=["tier", "base_asset", "counter_asset", "pair_label"], how="left")
 )
 
 # Now safely add columns, handling possible NaNs and dtype issues
 feb6_df["stress_multiplier"] = feb6_df["peak_abs_price_impact"] / feb6_df["baseline_p99_abs"].replace(0, np.nan)
 
-feb6_df["exceeds_current_threshold"] = feb6_df["peak_abs_price_impact"] > float(CURRENT_THRESHOLD)
+feb6_df["exceeds_current_threshold"] = feb6_df["peak_abs_price_impact"] > 0.25
 
 feb6_df = feb6_df.sort_values("peak_abs_price_impact", ascending=False)
 
-print(f"Pairs with data on {STRESS_FOCUS_DATE}: {len(feb6_df)}")
+print(f"Pairs with data on '2025-02-05': {len(feb6_df)}")
 print(f"Pairs EXCEEDING current 25% threshold: "
       f"{feb6_df['exceeds_current_threshold'].sum()}")
 
@@ -831,6 +803,43 @@ if high_tier_df.empty:
     print("Index: []")
 else:
     print(high_tier_df.to_string(index=False, float_format="{:.3f}".format))
+
+# %%
+(stress_per_day_str_dates
+    .assign(date=pd.to_datetime(stress_per_day_str_dates["date"]))
+    .set_index('date')
+    .loc['2026-02-05':'2026-02-06']
+    .reset_index()
+)
+
+# %%
+# Fix: Show all rows for Feb 5 *and* Feb 6, 2026, with columns of interest, sorted by price impact.
+df_feb5_feb6 = (
+    stress_per_day_str_dates
+    .assign(date=pd.to_datetime(stress_per_day_str_dates["date"]))
+    .set_index('date')
+    .loc['2026-02-05':'2026-02-06']
+    .reset_index()
+)
+
+if df_feb5_feb6.empty:
+    print("No stress day data available for Feb 5-6, 2026.")
+    display(df_feb5_feb6)
+else:
+    # Columns to show
+    show_cols = [
+        "date", "tier", "pair_label", "base_asset", "counter_asset", "quote_count",
+        "peak_abs_price_impact", "p99_abs_price_impact", "pct_above_current_threshold"
+    ]
+    # Sort for easy reading
+    display(df_feb5_feb6[show_cols].sort_values(
+        ["date", "tier", "peak_abs_price_impact"], ascending=[True, True, False]
+    ).reset_index(drop=True))
+
+# %%
+df_feb5_feb6[show_cols].sort_values(
+        ["date", "tier", "peak_abs_price_impact"], ascending=[True, True, False]
+    )
 
 # %%
 # Full stress window: worst day per pair across Feb 3-7
